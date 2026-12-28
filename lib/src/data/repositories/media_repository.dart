@@ -9,7 +9,7 @@ const _animeFields =
 
 const _mangaFields =
     'id,title,main_picture,mean,rank,popularity,num_chapters,num_volumes,'
-    'media_type,status,genres,synopsis,num_list_users,num_scoring_users';
+    'media_type,status,genres,synopsis,start_date,end_date,num_list_users,num_scoring_users';
 
 const _animeDetailFields =
     '$_animeFields,alternative_titles,source,average_episode_duration,rating,'
@@ -26,6 +26,7 @@ const _mangaDetailFields =
 class MediaRepository {
   final MalApiClient _client;
   final bool _demo;
+  final Map<String, List<AnimeSummary>> _seasonCache = {};
 
   MediaRepository(this._client, {required this._demo});
 
@@ -33,19 +34,37 @@ class MediaRepository {
 
   // ---------- anime ----------
 
-  Future<List<AnimeSummary>> seasonalAnime({int limit = 24}) async {
+  Future<List<AnimeSummary>> seasonalAnime({
+    int? year,
+    String? season,
+    int limit = 24,
+  }) async {
     if (isDemo) return DemoData.seasonalAnime;
     final now = DateTime.now();
-    final season = _seasonOf(now.month);
+    final currentSeason = _seasonOf(now.month);
+    final y = year ?? now.year;
+    final s = season ?? currentSeason;
+    final isArchive = y != now.year || s != currentSeason;
+    final cacheKey = '$y-$s-$limit';
+    if (isArchive && _seasonCache.containsKey(cacheKey)) {
+      return _seasonCache[cacheKey]!;
+    }
     final res = await _client.dio.get(
-      '/anime/season/${now.year}/$season',
+      '/anime/season/$y/$s',
       queryParameters: {
         'sort': 'anime_num_list_users',
         'fields': _animeFields,
         'limit': limit,
       },
     );
-    return _animeList(res.data);
+    final list = _animeList(res.data);
+    if (isArchive) {
+      if (_seasonCache.length >= 12) {
+        _seasonCache.remove(_seasonCache.keys.first);
+      }
+      _seasonCache[cacheKey] = list;
+    }
+    return list;
   }
 
   Future<List<AnimeSummary>> topAnime({int limit = 24}) async {

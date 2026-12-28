@@ -12,7 +12,7 @@ class _FakeRepo extends MediaRepository {
       : super(
           MalApiClient(
             getAccessToken: () async => null,
-            refreshToken: () async => false,
+            refreshToken: () async => TokenRefreshResult.authRejected,
           ),
           demo: true,
         );

@@ -93,42 +93,41 @@ class _HistoryTab extends ConsumerWidget {
                     ),
                   ],
                 )
-              : ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            itemCount: groups.fold<int>(
-                0, (sum, g) => sum + 1 + g.items.length),
-            itemBuilder: (_, index) {
-              var remaining = index;
-              for (final g in groups) {
-                if (remaining == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                    child: Text(
-                      g.header,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                    ),
-                  );
-                }
-                remaining -= 1;
-                if (remaining < g.items.length) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _HistoryRow(item: g.items[remaining]),
-                  );
-                }
-                remaining -= g.items.length;
-              }
-              return const SizedBox.shrink();
-            },
-          ),
+              : Builder(
+                  builder: (context) {
+                    final rows = <Object>[
+                      for (final g in groups) ...[g.header, ...g.items],
+                    ];
+                    return ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      itemCount: rows.length,
+                      itemBuilder: (_, index) {
+                        final row = rows[index];
+                        if (row is String) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                            child: Text(
+                              row,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                          );
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _HistoryRow(item: row as _HistoryItem),
+                        );
+                      },
+                    );
+                  },
+                ),
         );
       },
       loading: () => const Center(child: CircularProgressIndicator()),

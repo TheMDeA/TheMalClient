@@ -1,6 +1,19 @@
 import 'package:dio/dio.dart';
 import 'package:malclient/src/core/config.dart';
 
+/// Outcome of an OAuth token refresh attempt.
+enum TokenRefreshResult {
+  /// New access token saved; caller may retry the failed request.
+  refreshed,
+
+  /// OAuth server definitively rejected the refresh token (400/401) or no
+  /// refresh token exists; caller should log the user out.
+  authRejected,
+
+  /// Transient network, timeout, or 5xx error; keep the session intact.
+  transientError,
+}
+
 /// All MAL API v2 traffic goes through this one client.
 ///
 /// Auth strategy:
@@ -13,7 +26,7 @@ class MalApiClient {
 
   MalApiClient({
     required Future<String?> Function() getAccessToken,
-    required Future<bool> Function() refreshToken,
+    required Future<TokenRefreshResult> Function() refreshToken,
     void Function()? onAuthExpired,
   }) : dio = Dio(BaseOptions(
           baseUrl: malApiBase,
@@ -40,8 +53,8 @@ class MalApiClient {
           if (error.response?.statusCode == 401 &&
               usedBearer &&
               !alreadyRetried) {
-            final refreshed = await refreshToken();
-            if (refreshed) {
+            final result = await refreshToken();
+            if (result == TokenRefreshResult.refreshed) {
               final token = await getAccessToken();
               req.extra['retried_after_401'] = true;
               if (token != null && token.isNotEmpty) {
@@ -53,7 +66,7 @@ class MalApiClient {
               } catch (_) {
                 // fall through to the original error
               }
-            } else {
+            } else if (result == TokenRefreshResult.authRejected) {
               onAuthExpired?.call();
             }
           }

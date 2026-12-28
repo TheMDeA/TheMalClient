@@ -46,10 +46,32 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
   _SearchFilters _mangaFilters = const _SearchFilters();
 
   static const _genres = malGenres;
+  static const _seasons = ['winter', 'spring', 'summer', 'fall'];
+
+  late int _seasonYear;
+  late String _seasonName;
+
+  static String _currentSeasonName(DateTime now) => switch (now.month) {
+        <= 3 => 'winter',
+        <= 6 => 'spring',
+        <= 9 => 'summer',
+        _ => 'fall',
+      };
+
+  static String _seasonLabel(String s) => switch (s) {
+        'winter' => 'Winter',
+        'spring' => 'Spring',
+        'summer' => 'Summer',
+        'fall' => 'Fall',
+        _ => s,
+      };
 
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _seasonYear = now.year;
+    _seasonName = _currentSeasonName(now);
     final initial = switch (widget.initialTab) {
       'manga' => 1,
       'seasonal' => 2,
@@ -150,6 +172,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                         ),
                       ],
                 onChanged: _onSearchChanged,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (v) {
+                  _debounce?.cancel();
+                  final t = v.trim();
+                  setState(() {
+                    _query = t;
+                    _searchQuery = t;
+                  });
+                },
               ),
             ),
             if (_query.isEmpty) _genreChips(),
@@ -198,8 +229,232 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
       children: [
         _grid(ref.watch(topAnimeProvider), ListKind.anime, topAnimeProvider),
         _mangaGrid(ref.watch(topMangaProvider), topMangaProvider),
-        _grid(ref.watch(seasonalAnimeProvider), ListKind.anime,
-            seasonalAnimeProvider),
+        _seasonalTab(),
+      ],
+    );
+  }
+
+  void _stepSeason(int delta) {
+    final maxYear = DateTime.now().year + 1;
+    var idx = _seasons.indexOf(_seasonName) + delta;
+    var year = _seasonYear;
+    if (idx < 0) {
+      idx = _seasons.length - 1;
+      year -= 1;
+    } else if (idx >= _seasons.length) {
+      idx = 0;
+      year += 1;
+    }
+    if (year < 1970 || year > maxYear) return;
+    setState(() {
+      _seasonYear = year;
+      _seasonName = _seasons[idx];
+    });
+  }
+
+  Future<void> _openSeasonPicker() async {
+    final now = DateTime.now();
+    final currentSeason = _currentSeasonName(now);
+    final maxYear = now.year + 1;
+    final years = [for (var y = maxYear; y >= 1970; y--) y];
+
+    var pickedYear = _seasonYear;
+    var pickedSeason = _seasonName;
+
+    final result = await showModalBottomSheet<({int year, String season})>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final cs = Theme.of(ctx).colorScheme;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Select Season',
+                        style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(
+                          (year: now.year, season: currentSeason),
+                        ),
+                        child: const Text('Current'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final s in _seasons)
+                        ChoiceChip(
+                          label: Text(_seasonLabel(s)),
+                          selected: pickedSeason == s,
+                          onSelected: (_) =>
+                              setSheetState(() => pickedSeason = s),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Year',
+                    style: Theme.of(ctx).textTheme.labelLarge?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 220,
+                    child: GridView.builder(
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 96,
+                        mainAxisExtent: 44,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                      ),
+                      itemCount: years.length,
+                      itemBuilder: (_, i) {
+                        final y = years[i];
+                        final selected = y == pickedYear;
+                        return ChoiceChip(
+                          label: Text(
+                            '$y',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          selected: selected,
+                          showCheckmark: false,
+                          onSelected: (_) =>
+                              setSheetState(() => pickedYear = y),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => Navigator.of(ctx).pop(
+                      (year: pickedYear, season: pickedSeason),
+                    ),
+                    child: Text(
+                      'Show ${_seasonLabel(pickedSeason)} $pickedYear',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _seasonYear = result.year;
+        _seasonName = result.season;
+      });
+    }
+  }
+
+  Widget _seasonalTab() {
+    final now = DateTime.now();
+    final currentSeason = _currentSeasonName(now);
+    final isCurrent =
+        _seasonYear == now.year && _seasonName == currentSeason;
+    final maxYear = now.year + 1;
+    final canStepBack = !(_seasonYear == 1970 && _seasonName == 'winter');
+    final canStepForward = !(_seasonYear == maxYear && _seasonName == 'fall');
+
+    final AsyncValue<List<AnimeSummary>> value;
+    final Future<void> Function() onRefresh;
+    final VoidCallback onRetry;
+
+    if (isCurrent) {
+      value = ref.watch(seasonalAnimeProvider);
+      onRefresh = () async {
+        ref.invalidate(seasonalAnimeProvider);
+        try {
+          await ref.read(seasonalAnimeProvider.future);
+        } catch (_) {}
+      };
+      onRetry = () => ref.invalidate(seasonalAnimeProvider);
+    } else {
+      final key = (year: _seasonYear, season: _seasonName);
+      final provider = seasonalArchiveProvider(key);
+      value = ref.watch(provider);
+      onRefresh = () async {
+        ref.invalidate(provider);
+        try {
+          await ref.read(provider.future);
+        } catch (_) {}
+      };
+      onRetry = () => ref.invalidate(provider);
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.chevron_left),
+                tooltip: 'Previous season',
+                visualDensity: VisualDensity.compact,
+                onPressed: canStepBack ? () => _stepSeason(-1) : null,
+              ),
+              Flexible(
+                child: ActionChip(
+                  avatar: const Icon(Icons.calendar_month_outlined, size: 18),
+                  label: Text(
+                    '${_seasonLabel(_seasonName)} $_seasonYear',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onPressed: _openSeasonPicker,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_right),
+                tooltip: 'Next season',
+                visualDensity: VisualDensity.compact,
+                onPressed: canStepForward ? () => _stepSeason(1) : null,
+              ),
+              if (!isCurrent) ...[
+                const Spacer(),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: () => setState(() {
+                    _seasonYear = now.year;
+                    _seasonName = currentSeason;
+                  }),
+                  child: const Text('Current'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: _animeGrid(
+            value,
+            onRefresh: onRefresh,
+            onRetry: onRetry,
+          ),
+        ),
       ],
     );
   }
@@ -211,34 +466,46 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
 
   Widget _grid(AsyncValue<List<AnimeSummary>> value, ListKind kind,
       FutureProvider<List<AnimeSummary>> provider) {
+    return _animeGrid(
+      value,
+      onRefresh: () async {
+        ref.invalidate(provider);
+        try {
+          await ref.read(provider.future);
+        } catch (_) {}
+      },
+      onRetry: () => ref.invalidate(provider),
+    );
+  }
+
+  Widget _animeGrid(
+    AsyncValue<List<AnimeSummary>> value, {
+    required Future<void> Function() onRefresh,
+    required VoidCallback onRetry,
+  }) {
     return value.when(
-      data: (items) => RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(provider);
-          try {
-            await ref.read(provider.future);
-          } catch (_) {}
-        },
-        child: _posterGrid(
-          _applyGenre(items)
-              .map(
-                (a) => PosterCard(
-                  imageUrl: a.imageUrl,
-                  title: a.title,
-                  mean: a.mean,
-                  members: a.numListUsers,
-                  rank: a.rank,
-                  width: double.infinity,
-                  onTap: () => context.push('/detail/anime/${a.id}'),
-                ),
-              )
-              .toList(),
-        ),
-      ),
+      data: (items) {
+        final filtered = _applyGenre(items);
+        return RefreshIndicator(
+          onRefresh: onRefresh,
+          child: _posterGrid<AnimeSummary>(
+            filtered,
+            (a) => PosterCard(
+              imageUrl: a.imageUrl,
+              title: a.title,
+              mean: a.mean,
+              members: a.numListUsers,
+              rank: a.rank,
+              width: double.infinity,
+              onTap: () => context.push('/detail/anime/${a.id}'),
+            ),
+          ),
+        );
+      },
       loading: () => const SkeletonPosterGrid(),
       error: (e, _) => AsyncSection.error(
         error: e,
-        onRetry: () => ref.invalidate(provider),
+        onRetry: onRetry,
       ),
     );
   }
@@ -257,20 +524,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
               await ref.read(provider.future);
             } catch (_) {}
           },
-          child: _posterGrid(
-            filtered
-                .map(
-                  (m) => PosterCard(
-                    imageUrl: m.imageUrl,
-                    title: m.title,
-                    mean: m.mean,
-                    members: m.numListUsers,
-                    rank: m.rank,
-                    width: double.infinity,
-                    onTap: () => context.push('/detail/manga/${m.id}'),
-                  ),
-                )
-                .toList(),
+          child: _posterGrid<MangaSummary>(
+            filtered,
+            (m) => PosterCard(
+              imageUrl: m.imageUrl,
+              title: m.title,
+              mean: m.mean,
+              members: m.numListUsers,
+              rank: m.rank,
+              width: double.infinity,
+              onTap: () => context.push('/detail/manga/${m.id}'),
+            ),
           ),
         );
       },
@@ -282,8 +546,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
     );
   }
 
-  Widget _posterGrid(List<PosterCard> cards) {
-    if (cards.isEmpty) {
+  Widget _posterGrid<T>(List<T> items, PosterCard Function(T item) builder) {
+    if (items.isEmpty) {
       return const CustomScrollView(
         physics: AlwaysScrollableScrollPhysics(),
         slivers: [
@@ -295,6 +559,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
       );
     }
     return GridView.builder(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
@@ -302,8 +567,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
         crossAxisSpacing: 12,
         mainAxisSpacing: 16,
       ),
-      itemCount: cards.length,
-      itemBuilder: (_, i) => Entrance(index: i, child: cards[i]),
+      itemCount: items.length,
+      itemBuilder: (_, i) => Entrance(index: i, child: builder(items[i])),
     );
   }
 
@@ -375,31 +640,30 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
     // Debounce gap: query hasn't caught up with the text yet.
     if (_searchQuery.isEmpty) return const SkeletonPosterGrid();
     final f = _animeFilters;
-    final value = ref.watch(
-      _animeSearchProvider((
-        q: _searchQuery,
-        type: f.type,
-        status: f.status,
-        rating: f.rating,
-        genres: f.genreIdsParam,
-      )),
-    );
+    final provider = _animeSearchProvider((
+      q: _searchQuery,
+      type: f.type,
+      status: f.status,
+      rating: f.rating,
+      genres: f.genreIdsParam,
+    ));
+    final value = ref.watch(provider);
     return value.when(
-      data: (items) => _posterGrid(
-        items
-            .map(
-              (a) => PosterCard(
-                imageUrl: a.imageUrl,
-                title: a.title,
-                mean: a.mean,
-                width: double.infinity,
-                onTap: () => context.push('/detail/anime/${a.id}'),
-              ),
-            )
-            .toList(),
+      data: (items) => _posterGrid<AnimeSummary>(
+        items,
+        (a) => PosterCard(
+          imageUrl: a.imageUrl,
+          title: a.title,
+          mean: a.mean,
+          width: double.infinity,
+          onTap: () => context.push('/detail/anime/${a.id}'),
+        ),
       ),
       loading: () => const SkeletonPosterGrid(),
-      error: (e, _) => Center(child: Text('Search failed: $e')),
+      error: (e, _) => AsyncSection.error(
+        error: e,
+        onRetry: () => ref.invalidate(provider),
+      ),
     );
   }
 
@@ -409,30 +673,29 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
     // Debounce gap: query hasn't caught up with the text yet.
     if (_searchQuery.isEmpty) return const SkeletonPosterGrid();
     final f = _mangaFilters;
-    final value = ref.watch(
-      _mangaSearchProvider((
-        q: _searchQuery,
-        type: f.type,
-        status: f.status,
-        genres: f.genreIdsParam,
-      )),
-    );
+    final provider = _mangaSearchProvider((
+      q: _searchQuery,
+      type: f.type,
+      status: f.status,
+      genres: f.genreIdsParam,
+    ));
+    final value = ref.watch(provider);
     return value.when(
-      data: (items) => _posterGrid(
-        items
-            .map(
-              (m) => PosterCard(
-                imageUrl: m.imageUrl,
-                title: m.title,
-                mean: m.mean,
-                width: double.infinity,
-                onTap: () => context.push('/detail/manga/${m.id}'),
-              ),
-            )
-            .toList(),
+      data: (items) => _posterGrid<MangaSummary>(
+        items,
+        (m) => PosterCard(
+          imageUrl: m.imageUrl,
+          title: m.title,
+          mean: m.mean,
+          width: double.infinity,
+          onTap: () => context.push('/detail/manga/${m.id}'),
+        ),
       ),
       loading: () => const SkeletonPosterGrid(),
-      error: (e, _) => Center(child: Text('Search failed: $e')),
+      error: (e, _) => AsyncSection.error(
+        error: e,
+        onRetry: () => ref.invalidate(provider),
+      ),
     );
   }
 }

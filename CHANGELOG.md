@@ -2,6 +2,14 @@
 
 All notable changes to MALClient (Flutter rewrite) are documented here.
 
+## [1.3.5] - 2026-12-28
+- Offline List Cache: anime and manga lists are persisted atomically to local JSON (encoded/decoded off the UI isolate via `Isolate.run`), automatically served when offline with an "Offline — showing cached list" banner + Retry action, kept in sync on edits/deletes, and cleared on logout
+- Seasonal Archive & Season Picker: added `<` / `>` season steppers, a tappable "Select Season" bottom sheet (`1970`–next year, responsive grid), and a quick "Current" reset button on Discover's Seasonal tab with a 12-season in-memory cache
+- Performance: converted `PersonDetailScreen` works grids to lazy `CustomScrollView` + `SliverGrid.builder` (with Retry on error + scrollable error body), made `DiscoverScreen` poster grids lazy, gated 1-minute countdown timers on tab visibility (`TickerMode.valuesOf`), cached OAuth tokens in memory, pre-flattened `HistoryScreen` rows for O(1) indexing, shared a single `SkeletonPulseHost` on My List loading, bounded profile & review avatar decode sizes, and added kind-scoped list invalidation
+- Reliability & Bug Fixes: distinguished transient network/5xx errors from definitive 400/401 OAuth rejections during token refresh (no more accidental logout/cache wipe on network hiccups), serialized per-entry `stepProgress` mutations to prevent race conditions and stale rollbacks, fixed DST broadcast day/time conversion on Schedule & Detail, added missing `start_date`/`end_date` to manga fields, supported Jikan v4 `List` score distributions in `AnimeStatistics`, made `_reviewsProvider` `autoDispose`, guarded `DetailScreen` back/search navigation, and only stamped `lastUpdateCheck` after successful update checks
+- UI/UX Polish: added direct numeric progress input, editable Manga Volumes (`numReadVolumes`), Start/Finish date Clear buttons, and inline error banners in `_EditEntrySheet`; expanded `_StepButton`, `_circleButton`, and `_languagePill` touch targets with `Semantics`; hid empty `Rating: —` card on Manga More Info; added immediate `onSubmitted` search, keyboard-dismiss-on-drag, and search error Retry on Discover
+- Testing: expanded automated test suite to 17 passing tests covering offline list caching, OAuth refresh handling, seasonal picker, `PersonDetailScreen` lazy grid, and Jikan v4 statistics
+
 ## [1.3.3] - 2026-12-28
 - News articles on Home now open in the in-app browser (Chrome Custom Tabs), and added `CustomTabsService` + `https` `<queries>` in `AndroidManifest.xml` for reliable in-app browsing on Android 11+
 - Performance: shared a single pulsing `AnimationController` across `Skeleton` placeholders using `BoxDecoration.color` instead of `Opacity` layers, and disposed `CurvedAnimation`s cleanly

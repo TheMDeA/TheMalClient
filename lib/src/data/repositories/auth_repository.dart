@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:malclient/src/core/api/mal_api_client.dart';
 import 'package:malclient/src/core/config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,7 +25,9 @@ class AuthRepository {
       receiveTimeout: const Duration(seconds: 20),
     ),
   );
-  Future<bool>? _refreshFuture;
+  Future<TokenRefreshResult>? _refreshFuture;
+  String? _cachedAccessToken;
+  DateTime? _cachedExpiry;
 
   static const _kAccess = 'mal_access_token';
   static const _kRefresh = 'mal_refresh_token';
@@ -43,25 +46,41 @@ class AuthRepository {
 
   // ---------- tokens ----------
 
-  Future<String?> getAccessToken() => _storage.read(key: _kAccess);
+  Future<String?> getAccessToken() async {
+    if (_cachedAccessToken != null) return _cachedAccessToken;
+    _cachedAccessToken = await _storage.read(key: _kAccess);
+    return _cachedAccessToken;
+  }
 
   Future<DateTime?> _expiry() async {
+    if (_cachedExpiry != null) return _cachedExpiry;
     final ms = await _storage.read(key: _kExpiry);
     if (ms == null) return null;
-    return DateTime.fromMillisecondsSinceEpoch(int.tryParse(ms) ?? 0);
+    _cachedExpiry = DateTime.fromMillisecondsSinceEpoch(int.tryParse(ms) ?? 0);
+    return _cachedExpiry;
   }
 
   /// Returns a usable access token, refreshing first if it is expired.
-  /// Returns null when the user is not logged in.
-  Future<String?> getValidAccessToken() async {
+  /// Returns null when the user is not logged in or the refresh token was
+  /// definitively rejected by MAL (in which case [onAuthExpired] is invoked).
+  Future<String?> getValidAccessToken({void Function()? onAuthExpired}) async {
     final token = await getAccessToken();
     if (token == null) return null;
     final expiry = await _expiry();
     if (expiry != null &&
         DateTime.now().isAfter(expiry.subtract(const Duration(minutes: 2)))) {
-      final ok = await refresh();
-      if (!ok) return null;
-      return getAccessToken();
+      final result = await refresh();
+      switch (result) {
+        case TokenRefreshResult.refreshed:
+          return getAccessToken();
+        case TokenRefreshResult.authRejected:
+          onAuthExpired?.call();
+          return null;
+        case TokenRefreshResult.transientError:
+          // Keep the existing token so offline/transient failures don't fall
+          // back to X-MAL-CLIENT-ID or wipe the user's session.
+          return token;
+      }
     }
     return token;
   }
@@ -73,15 +92,15 @@ class AuthRepository {
     final refresh = json['refresh_token'] as String?;
     final expiresIn = (json['expires_in'] as num?)?.toInt() ?? 0;
     if (access == null) throw const FormatException('No access_token');
+    final expiry = DateTime.now().add(Duration(seconds: expiresIn));
     await _storage.write(key: _kAccess, value: access);
     if (refresh != null) await _storage.write(key: _kRefresh, value: refresh);
     await _storage.write(
       key: _kExpiry,
-      value: DateTime.now()
-          .add(Duration(seconds: expiresIn))
-          .millisecondsSinceEpoch
-          .toString(),
+      value: expiry.millisecondsSinceEpoch.toString(),
     );
+    _cachedAccessToken = access;
+    _cachedExpiry = expiry;
   }
 
   /// POSTs to MAL's token endpoint with the given client-auth scheme.
@@ -123,9 +142,7 @@ class AuthRepository {
 
   /// Tries to refresh the access token. Concurrent callers share a single
   /// in-flight request so MAL's refresh-token rotation never collides.
-  /// Returns false when there is no refresh token or the refresh failed
-  /// (caller should log out).
-  Future<bool> refresh() {
+  Future<TokenRefreshResult> refresh() {
     final inFlight = _refreshFuture;
     if (inFlight != null) return inFlight;
     final future = _performRefresh();
@@ -137,9 +154,11 @@ class AuthRepository {
     });
   }
 
-  Future<bool> _performRefresh() async {
+  Future<TokenRefreshResult> _performRefresh() async {
     final refreshToken = await _storage.read(key: _kRefresh);
-    if (refreshToken == null || refreshToken.isEmpty) return false;
+    if (refreshToken == null || refreshToken.isEmpty) {
+      return TokenRefreshResult.authRejected;
+    }
     for (final useBasic in [false, true]) {
       try {
         final res = await _postToken({
@@ -149,17 +168,20 @@ class AuthRepository {
           'refresh_token': refreshToken,
         }, useBasic);
         await _saveTokens(res.data as Map<String, dynamic>);
-        return true;
+        return TokenRefreshResult.refreshed;
       } on DioException catch (e) {
-        final authFailed =
-            e.response?.statusCode == 401 && _isClientAuthFailed(e);
+        final code = e.response?.statusCode;
+        final authFailed = code == 401 && _isClientAuthFailed(e);
         if (authFailed && !useBasic) continue; // retry with Scheme 1
-        return false;
+        if (code == 400 || code == 401) {
+          return TokenRefreshResult.authRejected;
+        }
+        return TokenRefreshResult.transientError;
       } catch (_) {
-        return false;
+        return TokenRefreshResult.transientError;
       }
     }
-    return false;
+    return TokenRefreshResult.authRejected;
   }
 
   // ---------- PKCE login ----------
@@ -336,6 +358,8 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
+    _cachedAccessToken = null;
+    _cachedExpiry = null;
     await _storage.delete(key: _kAccess);
     await _storage.delete(key: _kRefresh);
     await _storage.delete(key: _kExpiry);

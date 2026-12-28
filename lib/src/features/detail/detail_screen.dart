@@ -238,8 +238,15 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
                         titleLang: _titleLang,
                         onTitleLangChanged: (v) =>
                             setState(() => _titleLang = v),
-                        onBack: () => context.pop(),
-                        onSearchTap: () => context.push('/discover'),
+                        onBack: () {
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/home');
+                          }
+                        },
+                        onSearchTap: () =>
+                            context.go('/discover?focusSearch=true'),
                         onMoreTap: () => _showMoreSheet(context, d, _isAnime),
                       ),
                       if (_isAnime &&
@@ -686,7 +693,7 @@ class _DetailHeader extends ConsumerWidget {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(10),
             child: Icon(icon, color: Colors.white, size: 22),
           ),
         ),
@@ -695,6 +702,12 @@ class _DetailHeader extends ConsumerWidget {
   }
 
   Widget _languagePill(BuildContext context, ColorScheme scheme) {
+    const labels = ['TI', 'EN', 'JA'];
+    const semanticsLabels = [
+      'Default title',
+      'English title',
+      'Japanese title',
+    ];
     return Container(
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.55),
@@ -704,23 +717,30 @@ class _DetailHeader extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (int i = 0; i < 3; i++)
-            GestureDetector(
-              onTap: () => onTitleLangChanged(i),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: titleLang == i ? scheme.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  ['TI', 'EN', 'JA'][i],
-                  style: TextStyle(
-                    color: titleLang == i ? scheme.onPrimary : Colors.white70,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
+            Semantics(
+              button: true,
+              selected: titleLang == i,
+              label: semanticsLabels[i],
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTitleLangChanged(i),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: titleLang == i ? scheme.primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    labels[i],
+                    style: TextStyle(
+                      color:
+                          titleLang == i ? scheme.onPrimary : Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -1785,7 +1805,15 @@ class _ReviewCardState extends State<_ReviewCard> {
                 CircleAvatar(
                   radius: 16,
                   backgroundImage: hasAvatar
-                      ? CachedNetworkImageProvider(r.authorImageUrl!)
+                      ? CachedNetworkImageProvider(
+                          r.authorImageUrl!,
+                          maxWidth:
+                              (32 * MediaQuery.devicePixelRatioOf(context))
+                                  .round(),
+                          maxHeight:
+                              (32 * MediaQuery.devicePixelRatioOf(context))
+                                  .round(),
+                        )
                       : null,
                   onBackgroundImageError: hasAvatar
                       ? (_, _) {
@@ -1869,7 +1897,8 @@ class _ReviewCardState extends State<_ReviewCard> {
   }
 }
 
-final _reviewsProvider = FutureProvider.family<List<Review>, int>((ref, id) {
+final _reviewsProvider =
+    FutureProvider.autoDispose.family<List<Review>, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).animeReviews(id);
 });
 
@@ -2022,16 +2051,25 @@ class _MoreInfoTab extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            if (broadcast != null) card('Broadcast', broadcast, flex: 3),
-            if (broadcast != null) const SizedBox(width: 8),
-            if (duration != null) card('Duration', duration, flex: 2),
-            if (duration != null) const SizedBox(width: 8),
-            card('Rating', _prettyRating(d.rating) ?? '—', flex: 2),
-          ],
-        ),
+        if (broadcast != null ||
+            duration != null ||
+            isAnime ||
+            d.rating != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (broadcast != null) card('Broadcast', broadcast, flex: 3),
+              if (broadcast != null &&
+                  (duration != null || isAnime || d.rating != null))
+                const SizedBox(width: 8),
+              if (duration != null) card('Duration', duration, flex: 2),
+              if (duration != null && (isAnime || d.rating != null))
+                const SizedBox(width: 8),
+              if (isAnime || d.rating != null)
+                card('Rating', _prettyRating(d.rating) ?? '—', flex: 2),
+            ],
+          ),
+        ],
         if (d.synonyms.isNotEmpty) ...[
           const SizedBox(height: 8),
           wideCard('Synonyms', d.synonyms.join(', ')),
@@ -2126,12 +2164,13 @@ class _MoreInfoTab extends StatelessWidget {
       final hour = int.parse(parts[0]);
       final minute = int.parse(parts[1]);
       final targetWeekday = _weekdayNumber(day);
-      // 2026-01-05 is a Monday, so 2026-01-(4 + targetWeekday) has that weekday.
-      // Treat the reference as JST (UTC+9), convert to UTC, then to local.
+      final nowJst = DateTime.now().toUtc().add(const Duration(hours: 9));
+      final desiredWeekday = targetWeekday ?? DateTime.monday;
+      final dayDelta = (desiredWeekday - nowJst.weekday) % 7;
       final jstAsUtc = DateTime.utc(
-        2026,
-        1,
-        4 + (targetWeekday ?? DateTime.monday),
+        nowJst.year,
+        nowJst.month,
+        nowJst.day + dayDelta,
         hour,
         minute,
       );
@@ -2143,7 +2182,7 @@ class _MoreInfoTab extends StatelessWidget {
       const shortDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       final weekday =
           targetWeekday != null ? shortDays[local.weekday - 1] : day;
-      final tz = DateTime.now().timeZoneName;
+      final tz = local.timeZoneName;
       return '$h12:$m $period $weekday ($tz)';
     } catch (_) {
       return null;

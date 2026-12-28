@@ -43,5 +43,27 @@ void main() {
       expect(detail.titleJa, '葬送のフリーレン');
       expect(detail.synonyms, ['Frieren']);
     });
+
+    test('AnimeStatistics.fromJikan parses both v4 List and v3 Map scores', () {
+      final v4 = AnimeStatistics.fromJikan({
+        'watching': 100,
+        'completed': 200,
+        'total': 300,
+        'scores': [
+          {'score': 10, 'votes': 50, 'percentage': 50.0},
+          {'score': 9, 'votes': 30, 'percentage': 30.0},
+        ],
+      });
+      expect(v4.scorePercent[10], 50.0);
+      expect(v4.scorePercent[9], 30.0);
+
+      final v3 = AnimeStatistics.fromJikan({
+        'watching': 10,
+        'scores': {
+          '8': {'votes': 5, 'percentage': 25.5},
+        },
+      });
+      expect(v3.scorePercent[8], 25.5);
+    });
   });
 }

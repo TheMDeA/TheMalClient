@@ -125,13 +125,12 @@ class SkeletonListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SkeletonPulseHost(
-      child: Card.filled(
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    final card = Card.filled(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
               const Skeleton(
                 width: 64,
                 height: 92,
@@ -169,10 +168,11 @@ class SkeletonListRow extends StatelessWidget {
                 ),
               ),
             ],
-          ),
         ),
       ),
     );
+    if (_SkeletonPulseScope.maybeOf(context) != null) return card;
+    return SkeletonPulseHost(child: card);
   }
 }
 

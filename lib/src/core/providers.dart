@@ -111,6 +111,7 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await ref.read(listRepositoryProvider).clearOfflineCache();
     await ref.read(authRepositoryProvider).logout();
     _invalidateRepos();
     state = const AsyncData(AuthState(AuthStatus.loggedOut));
@@ -129,10 +130,11 @@ class AuthController extends AsyncNotifier<AuthState> {
 
 final malApiClientProvider = Provider<MalApiClient>((ref) {
   final repo = ref.watch(authRepositoryProvider);
+  void handleExpired() => ref.read(authControllerProvider.notifier).logout();
   return MalApiClient(
-    getAccessToken: repo.getValidAccessToken,
+    getAccessToken: () => repo.getValidAccessToken(onAuthExpired: handleExpired),
     refreshToken: repo.refresh,
-    onAuthExpired: () => ref.read(authControllerProvider.notifier).logout(),
+    onAuthExpired: handleExpired,
   );
 });
 
@@ -143,9 +145,27 @@ final mediaRepositoryProvider = Provider<MediaRepository>((ref) {
   return MediaRepository(ref.watch(malApiClientProvider), demo: demo);
 });
 
+class OfflineListMode extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setOffline(bool value) {
+    if (state != value) state = value;
+  }
+}
+
+/// True when My List is currently displaying locally cached offline data.
+final offlineListModeProvider =
+    NotifierProvider<OfflineListMode, bool>(OfflineListMode.new);
+
 final listRepositoryProvider = Provider<ListRepository>((ref) {
   final demo = ref.watch(sharedPrefsProvider).getBool('demo_mode') ?? false;
-  return ListRepository(ref.watch(malApiClientProvider), demo: demo);
+  return ListRepository(
+    ref.watch(malApiClientProvider),
+    demo: demo,
+    onOfflineModeChanged: (offline) =>
+        ref.read(offlineListModeProvider.notifier).setOffline(offline),
+  );
 });
 
 final tenraiRepositoryProvider = Provider<TenraiRepository>((ref) {
@@ -458,6 +478,15 @@ final topMangaProvider = FutureProvider<List<MangaSummary>>((ref) {
   return ref.watch(mediaRepositoryProvider).topManga();
 });
 
+/// Seasonal anime archive for any `(year, season)` pair (Discover season picker).
+final seasonalArchiveProvider = FutureProvider.autoDispose
+    .family<List<AnimeSummary>, ({int year, String season})>((ref, args) {
+  return ref.watch(mediaRepositoryProvider).seasonalAnime(
+        year: args.year,
+        season: args.season,
+      );
+});
+
 final homeNewsProvider = FutureProvider<List<NewsItem>>((ref) {
   return ref.watch(tenraiRepositoryProvider).homeNews();
 });
@@ -600,8 +629,15 @@ final staffAnimeProvider =
 /// by status locally so chip taps never refetch from the server.
 /// Progress steppers patch entries optimistically via [stepProgress].
 class MyAnimeList extends AsyncNotifier<List<AnimeListEntry>> {
+  final Map<int, Future<void>> _inFlight = {};
+  final Map<int, int> _opSeq = {};
+  final Map<int, AnimeListEntry> _confirmedSnapshot = {};
+
   @override
   Future<List<AnimeListEntry>> build() {
+    _inFlight.clear();
+    _opSeq.clear();
+    _confirmedSnapshot.clear();
     return ref.watch(listRepositoryProvider).animeList();
   }
 
@@ -618,6 +654,9 @@ class MyAnimeList extends AsyncNotifier<List<AnimeListEntry>> {
         value.where((e) => e.anime.id == id).firstOrNull,
       _ => null,
     };
+    if (current != null) {
+      _confirmedSnapshot.putIfAbsent(id, () => current);
+    }
     final total = current?.anime.numEpisodes;
     final capped = (total != null && total > 0)
         ? next.clamp(0, total)
@@ -666,29 +705,52 @@ class MyAnimeList extends AsyncNotifier<List<AnimeListEntry>> {
             item,
       ],
     );
-    try {
-      await ref.read(listRepositoryProvider).updateAnimeEntry(
-            id,
-            numWatchedEpisodes: capped,
-            status: newStatus,
-            startDate: autoStart,
-            finishDate: autoFinish,
-          );
-      // The detail page caches my_list_status for its pill — drop it so the
-      // pill is fresh when the entry is opened from My List.
-      ref.invalidate(animeDetailProvider(id));
-      return true;
-    } catch (_) {
-      if (current != null) {
-        state = state.whenData(
-          (items) => [
-            for (final item in items)
-              if (item.anime.id == id) current else item,
-          ],
-        );
+
+    final seq = (_opSeq[id] ?? 0) + 1;
+    _opSeq[id] = seq;
+    final previous = _inFlight[id] ?? Future<void>.value();
+    final op = previous.catchError((_) {}).then((_) async {
+      // If a newer tap superseded this queued request, skip the intermediate
+      // PATCH so the latest tap sends the final progress in order.
+      if (_opSeq[id] != seq) return true;
+      try {
+        await ref.read(listRepositoryProvider).updateAnimeEntry(
+              id,
+              numWatchedEpisodes: capped,
+              status: newStatus,
+              startDate: autoStart,
+              finishDate: autoFinish,
+            );
+        if (_opSeq[id] == seq) {
+          _confirmedSnapshot.remove(id);
+          // The detail page caches my_list_status for its pill — drop it so
+          // the pill is fresh when the entry is opened from My List.
+          ref.invalidate(animeDetailProvider(id));
+        }
+        return true;
+      } catch (_) {
+        if (_opSeq[id] == seq) {
+          final rollback = _confirmedSnapshot.remove(id) ?? current;
+          if (rollback != null) {
+            state = state.whenData(
+              (items) => [
+                for (final item in items)
+                  if (item.anime.id == id) rollback else item,
+              ],
+            );
+          }
+        }
+        return false;
       }
-      return false;
-    }
+    });
+    final tracked = op.then((_) {});
+    _inFlight[id] = tracked;
+    tracked.whenComplete(() {
+      if (identical(_inFlight[id], tracked)) {
+        _inFlight.remove(id);
+      }
+    });
+    return op;
   }
 }
 
@@ -697,8 +759,15 @@ final myAnimeListProvider =
 
 /// My manga list — same shape as [MyAnimeList].
 class MyMangaList extends AsyncNotifier<List<MangaListEntry>> {
+  final Map<int, Future<void>> _inFlight = {};
+  final Map<int, int> _opSeq = {};
+  final Map<int, MangaListEntry> _confirmedSnapshot = {};
+
   @override
   Future<List<MangaListEntry>> build() {
+    _inFlight.clear();
+    _opSeq.clear();
+    _confirmedSnapshot.clear();
     return ref.watch(listRepositoryProvider).mangaList();
   }
 
@@ -712,6 +781,9 @@ class MyMangaList extends AsyncNotifier<List<MangaListEntry>> {
         value.where((e) => e.manga.id == id).firstOrNull,
       _ => null,
     };
+    if (current != null) {
+      _confirmedSnapshot.putIfAbsent(id, () => current);
+    }
     final total = current?.manga.numChapters;
     final capped = (total != null && total > 0)
         ? next.clamp(0, total)
@@ -760,34 +832,64 @@ class MyMangaList extends AsyncNotifier<List<MangaListEntry>> {
             item,
       ],
     );
-    try {
-      await ref.read(listRepositoryProvider).updateMangaEntry(
-            id,
-            numReadChapters: capped,
-            status: newStatus,
-            startDate: autoStart,
-            finishDate: autoFinish,
-          );
-      // The detail page caches my_list_status for its pill — drop it so the
-      // pill is fresh when the entry is opened from My List.
-      ref.invalidate(mangaDetailProvider(id));
-      return true;
-    } catch (_) {
-      if (current != null) {
-        state = state.whenData(
-          (items) => [
-            for (final item in items)
-              if (item.manga.id == id) current else item,
-          ],
-        );
+
+    final seq = (_opSeq[id] ?? 0) + 1;
+    _opSeq[id] = seq;
+    final previous = _inFlight[id] ?? Future<void>.value();
+    final op = previous.catchError((_) {}).then((_) async {
+      if (_opSeq[id] != seq) return true;
+      try {
+        await ref.read(listRepositoryProvider).updateMangaEntry(
+              id,
+              numReadChapters: capped,
+              status: newStatus,
+              startDate: autoStart,
+              finishDate: autoFinish,
+            );
+        if (_opSeq[id] == seq) {
+          _confirmedSnapshot.remove(id);
+          // The detail page caches my_list_status for its pill — drop it so
+          // the pill is fresh when the entry is opened from My List.
+          ref.invalidate(mangaDetailProvider(id));
+        }
+        return true;
+      } catch (_) {
+        if (_opSeq[id] == seq) {
+          final rollback = _confirmedSnapshot.remove(id) ?? current;
+          if (rollback != null) {
+            state = state.whenData(
+              (items) => [
+                for (final item in items)
+                  if (item.manga.id == id) rollback else item,
+              ],
+            );
+          }
+        }
+        return false;
       }
-      return false;
-    }
+    });
+    final tracked = op.then((_) {});
+    _inFlight[id] = tracked;
+    tracked.whenComplete(() {
+      if (identical(_inFlight[id], tracked)) {
+        _inFlight.remove(id);
+      }
+    });
+    return op;
   }
 }
 
 final myMangaListProvider =
     AsyncNotifierProvider<MyMangaList, List<MangaListEntry>>(MyMangaList.new);
+
+/// Refreshes only the edited list provider (anime or manga).
+void invalidateMyList(WidgetRef ref, ListKind kind) {
+  if (kind == ListKind.anime) {
+    ref.invalidate(myAnimeListProvider);
+  } else {
+    ref.invalidate(myMangaListProvider);
+  }
+}
 
 /// Refreshes both list providers after an edit.
 void invalidateMyLists(WidgetRef ref) {

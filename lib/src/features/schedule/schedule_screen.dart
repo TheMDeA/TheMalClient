@@ -47,7 +47,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     _day = _weekdays[DateTime.now().weekday - 1];
     // Keep the "Ep X in ..." countdowns fresh without refetching.
     _ticker = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
+      if (mounted && TickerMode.valuesOf(context).enabled) setState(() {});
     });
   }
 
@@ -181,8 +181,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     final h = int.tryParse(parts[0]);
     final m = parts.length > 1 ? int.tryParse(parts[1]) : 0;
     if (h == null || m == null) return day;
-    // 2026-01-05 is Monday, so 2026-01-(4 + targetWeekday) has that weekday.
-    final jstAsUtc = DateTime.utc(2026, 1, 4 + targetWeekday, h, m);
+    final nowJst = DateTime.now().toUtc().add(const Duration(hours: 9));
+    final dayDelta = (targetWeekday - nowJst.weekday) % 7;
+    final jstAsUtc =
+        DateTime.utc(nowJst.year, nowJst.month, nowJst.day + dayDelta, h, m);
     final local = jstAsUtc.subtract(const Duration(hours: 9)).toLocal();
     return _weekdays[local.weekday - 1];
   }

@@ -131,13 +131,21 @@ class ProfileScreen extends ConsumerWidget {
       children: [
         hasPic
             ? ClipOval(
-                child: CachedNetworkImage(
-                  imageUrl: pictureUrl,
-                  width: 72,
-                  height: 72,
-                  fit: BoxFit.cover,
-                  placeholder: (_, _) => avatarFallback(),
-                  errorWidget: (_, _, _) => avatarFallback(),
+                child: Builder(
+                  builder: (context) {
+                    final px =
+                        (72 * MediaQuery.devicePixelRatioOf(context)).round();
+                    return CachedNetworkImage(
+                      imageUrl: pictureUrl,
+                      width: 72,
+                      height: 72,
+                      memCacheWidth: px,
+                      memCacheHeight: px,
+                      fit: BoxFit.cover,
+                      placeholder: (_, _) => avatarFallback(),
+                      errorWidget: (_, _, _) => avatarFallback(),
+                    );
+                  },
                 ),
               )
             : avatarFallback(),

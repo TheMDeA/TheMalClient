@@ -412,9 +412,9 @@ Future<UpdateInfo?> maybeAutoCheckUpdate() async {
       const Duration(days: 1).inMilliseconds) {
     return null;
   }
-  await prefs.setInt('lastUpdateCheck', now);
   try {
     final info = await checkForUpdate();
+    await prefs.setInt('lastUpdateCheck', now);
     if (info == null) return null;
     if (info.version == prefs.getString('dismissedUpdateVersion')) {
       return null;

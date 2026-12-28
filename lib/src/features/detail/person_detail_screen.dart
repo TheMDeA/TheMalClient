@@ -35,7 +35,11 @@ class CharacterDetailScreen extends ConsumerWidget {
                 () => ref.invalidate(characterDetailProvider(id)),
               );
             }
-            return _CharacterBody(detail: d, anime: ref.watch(characterAnimeProvider(id)));
+            return _CharacterBody(
+              detail: d,
+              anime: ref.watch(characterAnimeProvider(id)),
+              onRetryWorks: () => ref.invalidate(characterAnimeProvider(id)),
+            );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => _errorBody(
@@ -53,107 +57,60 @@ class CharacterDetailScreen extends ConsumerWidget {
 class _CharacterBody extends StatelessWidget {
   final CharacterDetail detail;
   final AsyncValue<List<CharacterAnime>> anime;
+  final VoidCallback onRetryWorks;
 
-  const _CharacterBody({required this.detail, required this.anime});
+  const _CharacterBody({
+    required this.detail,
+    required this.anime,
+    required this.onRetryWorks,
+  });
 
   @override
   Widget build(BuildContext context) {
     final d = detail;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        _PersonHeader(
-          imageUrl: d.imageUrl,
-          name: d.name,
-          heroTag: 'character-${d.malId}',
-          subtitle: d.nameKanji,
-          facts: [
-            if (d.nicknames.isNotEmpty) '“${d.nicknames.take(3).join('”, “')}”',
-            if (d.favorites > 0) '♥ ${_compact(d.favorites)} favorites',
-          ],
-        ),
-        if (d.about != null && d.about!.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          _SectionTitle('About'),
-          const SizedBox(height: 8),
-          _AboutText(text: d.about!),
-        ],
-        const SizedBox(height: 20),
-        _SectionTitle('Animeography'),
-        const SizedBox(height: 8),
-        anime.when(
-          data: (items) {
-            if (items.isEmpty) {
-              return const Text('No anime listed.');
-            }
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                childAspectRatio: 0.62,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemCount: items.length,
-              itemBuilder: (_, i) {
-                final a = items[i];
-                return Entrance(
-                  index: i,
-                  child: GestureDetector(
-                    onTap: () => context.push('/detail/anime/${a.malId}'),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: PosterImage(
-                              url: a.imageUrl,
-                              title: a.title,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          a.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                          textAlign: TextAlign.center,
-                        ),
-                        if (a.role.isNotEmpty)
-                          Text(
-                            a.role,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                            textAlign: TextAlign.center,
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-          loading: () => const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(),
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _PersonHeader(
+                  imageUrl: d.imageUrl,
+                  name: d.name,
+                  heroTag: 'character-${d.malId}',
+                  subtitle: d.nameKanji,
+                  facts: [
+                    if (d.nicknames.isNotEmpty)
+                      '“${d.nicknames.take(3).join('”, “')}”',
+                    if (d.favorites > 0) '♥ ${_compact(d.favorites)} favorites',
+                  ],
+                ),
+                if (d.about != null && d.about!.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  const _SectionTitle('About'),
+                  const SizedBox(height: 8),
+                  _AboutText(text: d.about!),
+                ],
+                const SizedBox(height: 20),
+                const _SectionTitle('Animeography'),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
-          error: (_, _) => const Text('Could not load anime list.'),
+        ),
+        ..._worksSlivers(
+          context: context,
+          asyncItems: anime,
+          emptyLabel: 'No anime listed.',
+          errorLabel: 'Could not load anime list.',
+          onRetry: onRetryWorks,
+          idOf: (a) => a.malId,
+          imageOf: (a) => a.imageUrl,
+          titleOf: (a) => a.title,
+          subtitleOf: (a) => a.role,
         ),
       ],
     );
@@ -189,7 +146,11 @@ class StaffDetailScreen extends ConsumerWidget {
                 () => ref.invalidate(staffDetailProvider(id)),
               );
             }
-            return _StaffBody(detail: d, anime: ref.watch(staffAnimeProvider(id)));
+            return _StaffBody(
+              detail: d,
+              anime: ref.watch(staffAnimeProvider(id)),
+              onRetryWorks: () => ref.invalidate(staffAnimeProvider(id)),
+            );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => _errorBody(
@@ -207,8 +168,13 @@ class StaffDetailScreen extends ConsumerWidget {
 class _StaffBody extends StatelessWidget {
   final StaffDetail detail;
   final AsyncValue<List<StaffAnime>> anime;
+  final VoidCallback onRetryWorks;
 
-  const _StaffBody({required this.detail, required this.anime});
+  const _StaffBody({
+    required this.detail,
+    required this.anime,
+    required this.onRetryWorks,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -217,107 +183,166 @@ class _StaffBody extends StatelessWidget {
       if (d.familyName != null) d.familyName,
       if (d.givenName != null) d.givenName,
     ].join(' ');
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        _PersonHeader(
-          imageUrl: d.imageUrl,
-          name: d.name,
-          heroTag: 'staff-${d.malId}',
-          subtitle: jpName.isNotEmpty ? jpName : null,
-          facts: [
-            if (d.birthday != null) 'Born ${d.birthday}',
-            if (d.favorites > 0) '♥ ${_compact(d.favorites)} favorites',
-            if (d.alternateNames.isNotEmpty)
-              'aka ${d.alternateNames.take(2).join(', ')}',
-          ],
-        ),
-        if (d.about != null && d.about!.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          _SectionTitle('About'),
-          const SizedBox(height: 8),
-          _AboutText(text: d.about!),
-        ],
-        const SizedBox(height: 20),
-        _SectionTitle('Works'),
-        const SizedBox(height: 8),
-        anime.when(
-          data: (items) {
-            if (items.isEmpty) {
-              return const Text('No works listed.');
-            }
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                childAspectRatio: 0.62,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemCount: items.length,
-              itemBuilder: (_, i) {
-                final a = items[i];
-                return Entrance(
-                  index: i,
-                  child: GestureDetector(
-                    onTap: () => context.push('/detail/anime/${a.malId}'),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: PosterImage(
-                              url: a.imageUrl,
-                              title: a.title,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          a.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                          textAlign: TextAlign.center,
-                        ),
-                        if (a.position.isNotEmpty)
-                          Text(
-                            a.position,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                            textAlign: TextAlign.center,
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-          loading: () => const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(),
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _PersonHeader(
+                  imageUrl: d.imageUrl,
+                  name: d.name,
+                  heroTag: 'staff-${d.malId}',
+                  subtitle: jpName.isNotEmpty ? jpName : null,
+                  facts: [
+                    if (d.birthday != null) 'Born ${d.birthday}',
+                    if (d.favorites > 0) '♥ ${_compact(d.favorites)} favorites',
+                    if (d.alternateNames.isNotEmpty)
+                      'aka ${d.alternateNames.take(2).join(', ')}',
+                  ],
+                ),
+                if (d.about != null && d.about!.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  const _SectionTitle('About'),
+                  const SizedBox(height: 8),
+                  _AboutText(text: d.about!),
+                ],
+                const SizedBox(height: 20),
+                const _SectionTitle('Works'),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
-          error: (_, _) => const Text('Could not load works.'),
+        ),
+        ..._worksSlivers(
+          context: context,
+          asyncItems: anime,
+          emptyLabel: 'No works listed.',
+          errorLabel: 'Could not load works.',
+          onRetry: onRetryWorks,
+          idOf: (a) => a.malId,
+          imageOf: (a) => a.imageUrl,
+          titleOf: (a) => a.title,
+          subtitleOf: (a) => a.position,
         ),
       ],
     );
   }
+}
+
+/// Shared lazy sliver builder for Character Animeography & Staff Works grids.
+List<Widget> _worksSlivers<T>({
+  required BuildContext context,
+  required AsyncValue<List<T>> asyncItems,
+  required String emptyLabel,
+  required String errorLabel,
+  required VoidCallback onRetry,
+  required int Function(T) idOf,
+  required String? Function(T) imageOf,
+  required String Function(T) titleOf,
+  required String Function(T) subtitleOf,
+}) {
+  return asyncItems.when(
+    data: (items) {
+      if (items.isEmpty) {
+        return [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            sliver: SliverToBoxAdapter(child: Text(emptyLabel)),
+          ),
+        ];
+      }
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          sliver: SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              childAspectRatio: 0.62,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+            ),
+            itemCount: items.length,
+            itemBuilder: (ctx, i) {
+              final item = items[i];
+              final title = titleOf(item);
+              final subtitle = subtitleOf(item);
+              return Entrance(
+                index: i,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => ctx.push('/detail/anime/${idOf(item)}'),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: PosterImage(
+                            url: imageOf(item),
+                            title: title,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(ctx)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                        textAlign: TextAlign.center,
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                                color: Theme.of(ctx)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                          textAlign: TextAlign.center,
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ];
+    },
+    loading: () => const [
+      SliverToBoxAdapter(
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: CircularProgressIndicator(),
+          ),
+        ),
+      ),
+    ],
+    error: (_, _) => [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        sliver: SliverToBoxAdapter(
+          child: Row(
+            children: [
+              Expanded(child: Text(errorLabel)),
+              TextButton(onPressed: onRetry, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// Shared header: photo + name + facts.
@@ -446,20 +471,28 @@ Widget _errorBody(
   String message,
   VoidCallback onRetry,
 ) {
-  return Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.cloud_off_outlined, size: 40),
-          const SizedBox(height: 8),
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: onRetry, child: const Text('Retry')),
-        ],
+  return CustomScrollView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    slivers: [
+      SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_outlined, size: 40),
+                const SizedBox(height: 8),
+                Text(message, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: onRetry, child: const Text('Retry')),
+              ],
+            ),
+          ),
+        ),
       ),
-    ),
+    ],
   );
 }
 

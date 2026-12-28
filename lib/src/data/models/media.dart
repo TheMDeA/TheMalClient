@@ -825,6 +825,14 @@ class AnimeStatistics {
         final pct = (e.value?['percentage'] as num?)?.toDouble();
         if (score != null && pct != null) scores[score] = pct;
       }
+    } else if (s is List) {
+      for (final item in s) {
+        if (item is Map) {
+          final score = (item['score'] as num?)?.toInt();
+          final pct = (item['percentage'] as num?)?.toDouble();
+          if (score != null && pct != null) scores[score] = pct;
+        }
+      }
     }
     return AnimeStatistics(
       watching: (json['watching'] as num?)?.toInt() ??

@@ -46,7 +46,7 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
         : ListKind.anime;
     _status = _defaultStatus(_kind, defaults);
     _ticker = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
+      if (mounted && TickerMode.valuesOf(context).enabled) setState(() {});
     });
   }
 
@@ -283,6 +283,56 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
                 ],
               ),
             ),
+            Consumer(
+              builder: (context, ref, _) {
+                final offline = ref.watch(offlineListModeProvider);
+                if (!offline) return const SizedBox.shrink();
+                final scheme = Theme.of(context).colorScheme;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                  child: Material(
+                    color: scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.cloud_off_outlined,
+                            size: 16,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Offline — showing cached list',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: scheme.onSecondaryContainer,
+                                  ),
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: () => invalidateMyList(ref, _kind),
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: TextField(
@@ -460,14 +510,18 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
                 ),
         );
       },
-      loading: () => ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        itemCount: 6,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (_, _) => const SkeletonListRow(),
+      loading: () => SkeletonPulseHost(
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          itemCount: 6,
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (_, _) => const SkeletonListRow(),
+        ),
       ),
-      error: (e, _) =>
-          AsyncSection.error(error: e, onRetry: () => invalidateMyLists(ref)),
+      error: (e, _) => AsyncSection.error(
+        error: e,
+        onRetry: () => invalidateMyList(ref, ListKind.anime),
+      ),
     );
   }
 
@@ -542,14 +596,18 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
                 ),
         );
       },
-      loading: () => ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        itemCount: 6,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (_, _) => const SkeletonListRow(),
+      loading: () => SkeletonPulseHost(
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          itemCount: 6,
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (_, _) => const SkeletonListRow(),
+        ),
       ),
-      error: (e, _) =>
-          AsyncSection.error(error: e, onRetry: () => invalidateMyLists(ref)),
+      error: (e, _) => AsyncSection.error(
+        error: e,
+        onRetry: () => invalidateMyList(ref, ListKind.manga),
+      ),
     );
   }
 
@@ -990,31 +1048,48 @@ class _StatusBadge extends StatelessWidget {
 class _StepButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
+  final String? tooltip;
 
-  const _StepButton({required this.icon, required this.onTap});
+  const _StepButton({
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+  });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final enabled = onTap != null;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: enabled
-              ? scheme.primaryContainer
-              : scheme.surfaceContainerHighest,
-        ),
-        child: Icon(
-          icon,
-          size: 18,
-          color: enabled
-              ? scheme.onPrimaryContainer
-              : scheme.onSurfaceVariant.withValues(alpha: 0.5),
+    final label = tooltip ?? (icon == Icons.add ? 'Increase' : 'Decrease');
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: label,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: enabled
+                    ? scheme.primaryContainer
+                    : scheme.surfaceContainerHighest,
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: enabled
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurfaceVariant.withValues(alpha: 0.5),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -1075,6 +1150,7 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
   late String newStatus;
   late int newScore;
   late int newProgress;
+  late int newVolumes;
   late bool newRewatching;
   late int newTimesRewatched;
   late int newRewatchValue;
@@ -1083,6 +1159,7 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
   late int newPriority;
   late final TextEditingController commentsCtrl;
   bool _busy = false;
+  String? _error;
 
   @override
   void initState() {
@@ -1091,6 +1168,7 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
     newStatus = s.status;
     newScore = s.score;
     newProgress = s.progress;
+    newVolumes = s.progressVolumes ?? 0;
     newRewatching = s.isRewatching;
     newTimesRewatched = s.timesRewatched;
     newRewatchValue = s.rewatchValue;
@@ -1155,9 +1233,13 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
 
         Future<void> save() async {
           if (_busy) return;
-          setState(() => _busy = true);
+          setState(() {
+            _busy = true;
+            _error = null;
+          });
           try {
-            // Apply start/end date auto-setters from Settings.
+            // Apply start/end date auto-setters from Settings using locals so
+            // a failed request does not mutate the sheet's state.
             final autoSet = ref.read(dateAutoSetProvider);
             final now = DateTime.now();
             final today =
@@ -1178,23 +1260,26 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                 : MangaListStatuses.reading;
             final statusChanged = newStatus != originalStatus;
 
+            var effectiveStartDate = newStartDate;
+            var effectiveFinishDate = newFinishDate;
+
             if (isNew && autoSet.startOnAdd) {
-              newStartDate = autoDate(newStartDate);
+              effectiveStartDate = autoDate(effectiveStartDate);
             }
             if (statusChanged &&
                 newStatus == watchingStatus &&
                 autoSet.startOnWatching) {
-              newStartDate = autoDate(newStartDate);
+              effectiveStartDate = autoDate(effectiveStartDate);
             }
             if (statusChanged &&
                 newStatus == 'completed' &&
                 autoSet.endOnCompleted) {
-              newFinishDate = autoDate(newFinishDate);
+              effectiveFinishDate = autoDate(effectiveFinishDate);
             }
             if (statusChanged &&
                 newStatus == 'dropped' &&
                 autoSet.endOnDropped) {
-              newFinishDate = autoDate(newFinishDate);
+              effectiveFinishDate = autoDate(effectiveFinishDate);
             }
 
             final repo = ref.read(listRepositoryProvider);
@@ -1209,8 +1294,8 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                 rewatchValue: newRewatchValue,
                 priority: newPriority,
                 comments: commentsCtrl.text,
-                startDate: newStartDate,
-                finishDate: newFinishDate,
+                startDate: effectiveStartDate,
+                finishDate: effectiveFinishDate,
               );
             } else {
               await repo.updateMangaEntry(
@@ -1218,22 +1303,22 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                 status: newStatus,
                 score: newScore,
                 numReadChapters: newProgress,
+                numReadVolumes: newVolumes,
                 isRereading: newRewatching,
                 numTimesReread: newTimesRewatched,
                 rereadValue: newRewatchValue,
                 priority: newPriority,
                 comments: commentsCtrl.text,
-                startDate: newStartDate,
-                finishDate: newFinishDate,
+                startDate: effectiveStartDate,
+                finishDate: effectiveFinishDate,
               );
             }
-            invalidateMyLists(ref);
+            invalidateMyList(ref, kind);
             onSaved?.call();
             if (context.mounted) Navigator.of(context).pop();
           } catch (e) {
-            if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text('Save failed: $e')));
+            if (mounted) {
+              setState(() => _error = 'Save failed: $e');
             }
           } finally {
             if (mounted) setState(() => _busy = false);
@@ -1380,14 +1465,70 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                             : '$progressNoun Read',
                         style: theme.textTheme.labelLarge,
                       ),
+                      const SizedBox(width: 8),
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          total != null && total > 0
+                              ? '$newProgress / $total'
+                              : '$newProgress',
+                        ),
+                        tooltip: 'Enter number directly',
+                        onPressed: () async {
+                          final ctrl = TextEditingController(
+                            text: '$newProgress',
+                          );
+                          final entered = await showDialog<int>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(
+                                isAnime ? 'Episodes Watched' : 'Chapters Read',
+                              ),
+                              content: TextField(
+                                controller: ctrl,
+                                autofocus: true,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  hintText: total != null && total > 0
+                                      ? '0 – $total'
+                                      : '0+',
+                                  border: const OutlineInputBorder(),
+                                ),
+                                onSubmitted: (v) =>
+                                    Navigator.pop(ctx, int.tryParse(v.trim())),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(
+                                    ctx,
+                                    int.tryParse(ctrl.text.trim()),
+                                  ),
+                                  child: const Text('Set'),
+                                ),
+                              ],
+                            ),
+                          );
+                          ctrl.dispose();
+                          if (entered != null && mounted) {
+                            setSheetState(() => setProgress(entered));
+                          }
+                        },
+                      ),
                       const Spacer(),
                       _StepButton(
                         icon: Icons.remove,
+                        tooltip: 'Decrease progress',
                         onTap: () =>
                             setSheetState(() => setProgress(newProgress - 1)),
                       ),
+                      const SizedBox(width: 8),
                       _StepButton(
                         icon: Icons.add,
+                        tooltip: 'Increase progress',
                         onTap: () =>
                             setSheetState(() => setProgress(newProgress + 1)),
                       ),
@@ -1409,6 +1550,39 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                       },
                     ),
                   ),
+                  if (!isAnime) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Text(
+                          'Volumes Read',
+                          style: theme.textTheme.labelLarge,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '$newVolumes',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        const Spacer(),
+                        _StepButton(
+                          icon: Icons.remove,
+                          tooltip: 'Decrease volumes',
+                          onTap: newVolumes > 0
+                              ? () => setSheetState(() => newVolumes--)
+                              : null,
+                        ),
+                        const SizedBox(width: 8),
+                        _StepButton(
+                          icon: Icons.add,
+                          tooltip: 'Increase volumes',
+                          onTap: () => setSheetState(() => newVolumes++),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   sectionTitle('Score · Select a rating'),
                   SingleChildScrollView(
@@ -1542,16 +1716,32 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 sectionTitle('Start Date'),
-                                OutlinedButton.icon(
-                                  onPressed: () => pickDate(true),
-                                  icon: const Icon(
-                                    Icons.calendar_today,
-                                    size: 16,
-                                  ),
-                                  label: Text(
-                                    fmtDate(newStartDate),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () => pickDate(true),
+                                        icon: const Icon(
+                                          Icons.calendar_today,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          fmtDate(newStartDate),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                    if (newStartDate != null &&
+                                        newStartDate!.isNotEmpty)
+                                      IconButton(
+                                        icon: const Icon(Icons.close, size: 18),
+                                        tooltip: 'Clear start date',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => setSheetState(
+                                          () => newStartDate = '',
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -1562,16 +1752,32 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 sectionTitle('Finish Date'),
-                                OutlinedButton.icon(
-                                  onPressed: () => pickDate(false),
-                                  icon: const Icon(
-                                    Icons.calendar_today,
-                                    size: 16,
-                                  ),
-                                  label: Text(
-                                    fmtDate(newFinishDate),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () => pickDate(false),
+                                        icon: const Icon(
+                                          Icons.calendar_today,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          fmtDate(newFinishDate),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                    if (newFinishDate != null &&
+                                        newFinishDate!.isNotEmpty)
+                                      IconButton(
+                                        icon: const Icon(Icons.close, size: 18),
+                                        tooltip: 'Clear finish date',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => setSheetState(
+                                          () => newFinishDate = '',
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -1630,6 +1836,35 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                     ],
                   ),
 
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: scheme.errorContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            size: 18,
+                            color: scheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _error!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -1665,7 +1900,10 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                                       ),
                                     );
                                     if (confirm != true || !mounted) return;
-                                    setState(() => _busy = true);
+                                    setState(() {
+                                      _busy = true;
+                                      _error = null;
+                                    });
                                     final repo =
                                         ref.read(listRepositoryProvider);
                                     try {
@@ -1674,18 +1912,15 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                                       } else {
                                         await repo.deleteMangaEntry(id);
                                       }
-                                      invalidateMyLists(ref);
+                                      invalidateMyList(ref, kind);
                                       onSaved?.call();
                                       if (context.mounted) {
                                         Navigator.of(context).pop();
                                       }
                                     } catch (e) {
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text('Delete failed: $e'),
-                                          ),
+                                      if (mounted) {
+                                        setState(
+                                          () => _error = 'Delete failed: $e',
                                         );
                                       }
                                     } finally {
