@@ -432,6 +432,7 @@ class _TabBarHeaderDelegate extends SliverPersistentHeaderDelegate {
       child: TabBar(
         controller: controller,
         isScrollable: true,
+        tabAlignment: TabAlignment.start,
         tabs: [
           const Tab(text: 'Synopsis'),
           const Tab(text: 'Characters'),
@@ -504,26 +505,37 @@ class _DetailHeader extends ConsumerWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _bannerImage(context, d),
-              // Legibility gradients: top for the buttons, bottom for title.
-              // The bottom scrim carries the poster's dominant color.
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black54,
-                      Colors.transparent,
-                      Colors.transparent,
-                      if (tint != null)
-                        tint.withValues(alpha: 0.55)
-                      else
-                        Colors.transparent,
-                      Colors.black87,
-                    ],
-                    stops: const [0.0, 0.3, 0.55, 0.8, 1.0],
-                  ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: (url != null && url.isNotEmpty)
+                    ? () => _openCoverViewer(context, url, _title(d))
+                    : null,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _bannerImage(context, d),
+                    // Legibility gradients: top for the buttons, bottom for
+                    // title fading smoothly into the page background.
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black54,
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.25),
+                            if (tint != null)
+                              tint.withValues(alpha: 0.65)
+                            else
+                              Colors.black54,
+                            Theme.of(context).scaffoldBackgroundColor,
+                          ],
+                          stops: const [0.0, 0.28, 0.55, 0.8, 1.0],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Positioned(
@@ -563,19 +575,37 @@ class _DetailHeader extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
-                      child: Text(
-                        _title(d),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.headlineSmall?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          shadows: const [
-                            Shadow(
-                              color: Colors.black54,
-                              blurRadius: 8,
+                      child: Tooltip(
+                        message: 'Tap to copy title',
+                        child: GestureDetector(
+                          onTap: () {
+                            final title = _title(d);
+                            Clipboard.setData(ClipboardData(text: title));
+                            HapticFeedback.selectionClick();
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text('Copied "$title"'),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                          },
+                          child: Text(
+                            _title(d),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.headlineSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              shadows: const [
+                                Shadow(
+                                  color: Colors.black87,
+                                  blurRadius: 10,
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -610,7 +640,9 @@ class _DetailHeader extends ConsumerWidget {
               _stat(
                 context,
                 _isAnime ? 'Episodes' : 'Chapters',
-                d.totalCount?.toString() ?? '—',
+                (d.totalCount != null && d.totalCount! > 0)
+                    ? '${d.totalCount}'
+                    : '—',
               ),
             ],
           ),
@@ -661,6 +693,56 @@ class _DetailHeader extends ConsumerWidget {
     );
   }
 
+  void _openCoverViewer(BuildContext context, String url, String title) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.92),
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.transparent,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              onTap: () => Navigator.of(ctx).pop(),
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: CachedNetworkImage(
+                        imageUrl: url,
+                        fit: BoxFit.contain,
+                        placeholder: (_, _) =>
+                            const CircularProgressIndicator(),
+                        errorWidget: (_, _, _) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.white54,
+                          size: 48,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: MediaQuery.of(ctx).padding.top + 8,
+              right: 12,
+              child: IconButton.filledTonal(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _bannerImage(BuildContext context, TitleDetail d) {
     final url = d.imageUrl;
     Widget fallback() => Container(
@@ -677,6 +759,7 @@ class _DetailHeader extends ConsumerWidget {
         : CachedNetworkImage(
             imageUrl: url,
             fit: BoxFit.cover,
+            alignment: const Alignment(0, -0.35),
             memCacheWidth: 1200,
             errorWidget: (_, _, _) => fallback(),
           );
@@ -818,8 +901,9 @@ class _DetailHeader extends ConsumerWidget {
       _ => d.mediaType ?? '',
     };
     final n = d.totalCount;
-    final unit = d.isAnime ? 'eps' : 'chs';
-    return n != null ? '$type ($n $unit)' : type;
+    if (n == null || n <= 0) return type;
+    final unit = d.isAnime ? (n == 1 ? 'ep' : 'eps') : (n == 1 ? 'ch' : 'chs');
+    return '$type ($n $unit)';
   }
 
   String _airedLine(TitleDetail d) {
@@ -930,7 +1014,16 @@ class _CountdownChipState extends State<_CountdownChip> {
     final next = est.nextEpisode;
     final nextAir = est.nextAirDate;
     final remaining = est.remainingFrom(now);
-    final airTime =
+    final hasBroadcastTime =
+        d.broadcastTime != null && d.broadcastTime!.trim().isNotEmpty;
+    String? airTime;
+    if (aired == 0 && next == 1 && !hasBroadcastTime && d.airedFrom != null) {
+      final parsedDate = DateTime.tryParse(d.airedFrom!.substring(0, 10));
+      if (parsedDate != null) {
+        airTime = AiringCountdown.formatShortDate(parsedDate);
+      }
+    }
+    airTime ??=
         nextAir != null ? AiringCountdown.formatShortAirTime(nextAir) : null;
 
     String epPart;
@@ -971,6 +1064,10 @@ class _SynopsisTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cleanedSynopsis = (detail.synopsis ?? '')
+        .replaceAll('<br>', '\n')
+        .replaceAll(RegExp(r'<[^>]*>'), '')
+        .trim();
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
       children: [
@@ -985,10 +1082,16 @@ class _SynopsisTab extends StatelessWidget {
           ),
         if (detail.genres.isNotEmpty) const SizedBox(height: 16),
         Text(
-          (detail.synopsis ?? 'No synopsis available.')
-              .replaceAll('<br>', '\n')
-              .replaceAll(RegExp(r'<[^>]*>'), ''),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
+          cleanedSynopsis.isEmpty
+              ? 'No synopsis available yet.'
+              : cleanedSynopsis,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                height: 1.5,
+                color: cleanedSynopsis.isEmpty
+                    ? Theme.of(context).colorScheme.onSurfaceVariant
+                    : null,
+                fontStyle: cleanedSynopsis.isEmpty ? FontStyle.italic : null,
+              ),
         ),
         const SizedBox(height: 16),
         _StatisticsSection(id: detail.id, isAnime: isAnime),
@@ -1153,9 +1256,11 @@ class _StatisticsSection extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 70,
+            width: 102,
             child: Text(
               '${_fmt(count)} (${(pct * 100).toStringAsFixed(1)}%)',
+              maxLines: 1,
+              softWrap: false,
               style: textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

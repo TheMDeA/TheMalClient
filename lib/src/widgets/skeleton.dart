@@ -196,9 +196,9 @@ class SkeletonPosterGrid extends StatelessWidget {
         physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 3,
-          childAspectRatio: 0.62,
+          childAspectRatio: 0.54,
           crossAxisSpacing: 12,
-          mainAxisSpacing: 16,
+          mainAxisSpacing: 14,
         ),
         itemCount: count,
         itemBuilder: (_, _) => const Column(

@@ -1,5 +1,5 @@
-# MyAL v1.3.6
-- Fixed upcoming episode countdowns across Airing Schedule, Detail, and My List with a shared JST-aware countdown engine
-- Fixed countdown timers failing to update on Schedule and My List, and switched Detail countdowns to tick live every second (showing seconds when under 1 hour)
-- Fixed Airing Schedule showing already-finished seasonal shows with blank `"Ep in ..."` labels (finished shows are now filtered out, and unknown episode numbers display `"Next ep in ..."`)
-- Fixed airing-day off-by-one episode numbers (including finale day before broadcast time), fixed My List showing the previous episode next to the countdown, and enabled premiere countdowns for upcoming (`not_yet_aired`) anime on Detail
+# MyAL v1.3.7
+- Tap title to copy: tapping the title on any anime/manga detail page copies the currently shown title (`TI`/`EN`/`JA`) directly to your clipboard
+- Full-screen cover viewer: tapping the cover banner on Detail opens a zoomable full-screen viewer with pinch-to-zoom
+- Discover UI: fixed 2-line poster titles touching/overlapping the next row and tightened the genre bar for more visible posters
+- Detail UI: improved banner face framing and bottom gradient contrast, removed dead left margin on the tab bar, fixed `Statistics` right-side numbers wrapping onto 2 lines, fixed `Episodes: 0` / `TV (0 eps)` / `Movie (1 eps)` labels, showed actual premiere dates instead of synthetic `23:00` times when no broadcast time is set, and polished empty synopses

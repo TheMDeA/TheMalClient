@@ -2,6 +2,13 @@
 
 All notable changes to MALClient (Flutter rewrite) are documented here.
 
+## [1.3.7] - 2026-12-28
+- Detail: tapping the anime/manga title copies the currently displayed title (`TI`/`EN`/`JA`) to the clipboard with haptic feedback and a SnackBar confirmation
+- Detail: tapping the cover banner opens a full-screen zoomable image viewer (`InteractiveViewer` with pinch-to-zoom and tap/button close)
+- UI/UX: fixed 2-line poster titles colliding with the row below on Discover (`childAspectRatio: 0.54` on poster & skeleton grids, tighter genre strip height)
+- UI/UX: improved Detail banner framing (`Alignment(0, -0.35)`) and bottom gradient scrim fading smoothly into the surface color for crisp title contrast over bright artwork
+- UI/UX: fixed `Episodes: 0` → `—`, `TV (0 eps)` → `TV`, and `Movie (1 eps)` → `Movie (1 ep)`; removed the 52dp left offset on Detail's scrollable `TabBar` (`TabAlignment.start`); widened `Statistics` percentage column to `102dp` single-line; showed premiere dates (`Premieres Mar 26, 2027`) when `broadcastTime` is missing; styled empty synopses cleanly
+
 ## [1.3.6] - 2026-12-28
 - Fixed upcoming episode countdowns across Airing Schedule, Detail, and My List via a shared JST-aware `AiringCountdown` utility
 - Fixed `TickerMode.valuesOf(context)` being called inside `Timer.periodic` callbacks in `ScheduleScreen` and `MyListScreen` (now tracked in `didChangeDependencies()`), restoring live countdown updates

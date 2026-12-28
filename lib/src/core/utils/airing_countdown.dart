@@ -227,11 +227,33 @@ class AiringCountdown {
     return mins > 0 ? '${mins}m' : '< 1m';
   }
 
+  static const _shortMonths = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
   /// Formats a local [DateTime] as `"Fri 22:00"`.
   static String formatShortAirTime(DateTime local) {
     final day = _shortWeekdays[local.weekday - 1];
     final hh = local.hour.toString().padLeft(2, '0');
     final mm = local.minute.toString().padLeft(2, '0');
     return '$day $hh:$mm';
+  }
+
+  /// Formats a date as `"Mar 26, 2027"` (used for date-only premieres where
+  /// MAL does not provide a `broadcast.start_time`).
+  static String formatShortDate(DateTime date) {
+    final mon = _shortMonths[date.month - 1];
+    return '$mon ${date.day}, ${date.year}';
   }
 }

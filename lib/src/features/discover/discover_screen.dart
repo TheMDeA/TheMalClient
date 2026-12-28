@@ -202,7 +202,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
 
   Widget _genreChips() {
     return SizedBox(
-      height: 48,
+      height: 42,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -563,9 +563,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
-        childAspectRatio: 0.62,
+        childAspectRatio: 0.54,
         crossAxisSpacing: 12,
-        mainAxisSpacing: 16,
+        mainAxisSpacing: 14,
       ),
       itemCount: items.length,
       itemBuilder: (_, i) => Entrance(index: i, child: builder(items[i])),
