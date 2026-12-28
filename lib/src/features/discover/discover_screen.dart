@@ -25,7 +25,7 @@ class DiscoverScreen extends ConsumerStatefulWidget {
 }
 
 class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final TabController _tabs;
   late final TabController _searchTabs;
   final _searchCtrl = TextEditingController();
@@ -68,6 +68,27 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
     if (widget.focusSearch) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _searchFocus.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DiscoverScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTab != oldWidget.initialTab &&
+        widget.initialTab != null) {
+      final target = switch (widget.initialTab) {
+        'manga' => 1,
+        'seasonal' => 2,
+        _ => 0,
+      };
+      if (_tabs.index != target) {
+        _tabs.animateTo(target);
+      }
+    }
+    if (widget.focusSearch && !oldWidget.focusSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocus.requestFocus();
       });
     }
   }
@@ -217,7 +238,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
       loading: () => const SkeletonPosterGrid(),
       error: (e, _) => AsyncSection.error(
         error: e,
-        onRetry: () => ref.invalidate(topAnimeProvider),
+        onRetry: () => ref.invalidate(provider),
       ),
     );
   }

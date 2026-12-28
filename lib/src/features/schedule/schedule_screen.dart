@@ -118,7 +118,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
               child: seasonal.when(
                 data: (items) {
                   final dayItems = items
-                      .where((a) => a.broadcastDay == _day)
+                      .where((a) => _localBroadcastDay(a) == _day)
                       .toList();
                   if (dayItems.isEmpty) {
                     return Center(
@@ -156,6 +156,26 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
         ),
       ),
     );
+  }
+
+  /// Converts an anime's JST (UTC+9) broadcast day & time to the corresponding
+  /// local weekday string (`monday`..`sunday`) so shows appear on the day tab
+  /// matching their local countdown.
+  String? _localBroadcastDay(AnimeSummary a) {
+    final day = a.broadcastDay;
+    if (day == null) return null;
+    final targetWeekday = _weekdays.indexOf(day) + 1;
+    if (targetWeekday < 1) return day;
+    final time = a.broadcastTime;
+    if (time == null || time.isEmpty) return day;
+    final parts = time.split(':');
+    final h = int.tryParse(parts[0]);
+    final m = parts.length > 1 ? int.tryParse(parts[1]) : 0;
+    if (h == null || m == null) return day;
+    // 2026-01-05 is Monday, so 2026-01-(4 + targetWeekday) has that weekday.
+    final jstAsUtc = DateTime.utc(2026, 1, 4 + targetWeekday, h, m);
+    final local = jstAsUtc.subtract(const Duration(hours: 9)).toLocal();
+    return _weekdays[local.weekday - 1];
   }
 }
 

@@ -244,34 +244,36 @@ class _FontTile extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
-            Text('Choose a font',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Flexible(
-              child: RadioGroup<String>(
-                groupValue: ref.watch(appFontProvider),
-                onChanged: (v) {
-                  if (v != null) {
-                    ref.read(appFontProvider.notifier).set(v);
-                  }
-                  Navigator.of(context).pop();
-                },
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    _fontOption('system', 'System Default'),
-                    for (final name in AppFontNotifier.options)
-                      _fontOption(name, name),
-                  ],
+        child: Consumer(
+          builder: (context, sheetRef, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              Text('Choose a font',
+                  style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Flexible(
+                child: RadioGroup<String>(
+                  groupValue: sheetRef.watch(appFontProvider),
+                  onChanged: (v) {
+                    if (v != null) {
+                      sheetRef.read(appFontProvider.notifier).set(v);
+                    }
+                    Navigator.of(context).pop();
+                  },
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      _fontOption('system', 'System Default'),
+                      for (final name in AppFontNotifier.options)
+                        _fontOption(name, name),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );

@@ -115,8 +115,12 @@ Future<UpdateInfo?> checkForUpdate() async {
 
 /// File handle for the cached APK of [version]. The file may not exist yet.
 Future<File> _apkFile(String version) async {
+  final safeVersion = version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+  if (safeVersion.isEmpty || safeVersion.contains('..')) {
+    throw ArgumentError.value(version, 'version', 'Invalid release version');
+  }
   final dir = await getTemporaryDirectory();
-  return File('${dir.path}/malclient-$version.apk');
+  return File('${dir.path}/malclient-$safeVersion.apk');
 }
 
 /// True when a complete APK for [version] is already in the cache —
@@ -205,13 +209,27 @@ Future<void> _downloadResumable(
   if (apkUrl.isEmpty) {
     throw StateError('This release has no APK attached.');
   }
+  final parsedUri = Uri.tryParse(apkUrl);
+  const allowedHosts = {
+    'github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
+    'github-releases.githubusercontent.com',
+  };
+  if (parsedUri == null ||
+      parsedUri.scheme != 'https' ||
+      !allowedHosts.contains(parsedUri.host.toLowerCase())) {
+    throw StateError('Untrusted update download URL.');
+  }
   final file = await _apkFile(version);
   final fileName = file.path.split('/').last;
+  final partName = '$fileName.part';
   await for (final e in file.parent.list()) {
     final name = e.path.split('/').last;
     if (e is File &&
         name.startsWith('malclient-') &&
         name != fileName &&
+        name != partName &&
         (name.endsWith('.apk') || name.endsWith('.apk.part'))) {
       try {
         await e.delete();
@@ -222,6 +240,8 @@ Future<void> _downloadResumable(
   final part = File('${file.path}.part');
   var startByte = await part.exists() ? await part.length() : 0;
 
+  var total = -1;
+  var received = startByte;
   final http.Client effectiveClient = client ?? http.Client();
   try {
     late final http.StreamedResponse streamed;
@@ -247,9 +267,9 @@ Future<void> _downloadResumable(
     }
     final resumed = startByte > 0 && streamed.statusCode == 206;
     final remaining = streamed.contentLength ?? -1;
-    final total = remaining > 0 ? startByte + remaining : -1;
+    total = remaining > 0 ? startByte + remaining : -1;
 
-    var received = startByte;
+    received = startByte;
     // Rolling speedometer: recomputed from the bytes landed in the last
     // ~0.5 s window, so the displayed speed stays stable instead of
     // jumping with every chunk.
@@ -294,6 +314,12 @@ Future<void> _downloadResumable(
     // Only close the client we created; an injected test client is owned
     // by the caller.
     if (client == null) effectiveClient.close();
+  }
+  if (total > 0 && received != total) {
+    throw HttpException(
+      'Incomplete download ($received/$total bytes)',
+      uri: parsedUri,
+    );
   }
   await part.rename(file.path);
 }

@@ -34,7 +34,7 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
   Timer? _ticker;
 
   /// Entry ids with a stepper update in flight (steppers disabled meanwhile).
-  final _steppingIds = <int>{};
+  final _steppingIds = <(ListKind, int)>{};
 
   @override
   void initState() {
@@ -397,7 +397,7 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
                   broadcastTime: e.anime.broadcastTime,
                   airedFrom: e.anime.airedFrom,
                   compact: filter.compactRows,
-                  stepping: _steppingIds.contains(e.anime.id),
+                  stepping: _steppingIds.contains((ListKind.anime, e.anime.id)),
                   onTap: () => context.push('/detail/anime/${e.anime.id}'),
                   onEdit: () => showEditEntrySheet(
                     context,
@@ -462,7 +462,7 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
                   broadcastTime: null,
                   airedFrom: null,
                   compact: filter.compactRows,
-                  stepping: _steppingIds.contains(e.manga.id),
+                  stepping: _steppingIds.contains((ListKind.manga, e.manga.id)),
                   onTap: () => context.push('/detail/manga/${e.manga.id}'),
                   onEdit: () => showEditEntrySheet(
                     context,
@@ -497,52 +497,60 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
   /// rapid taps can't interleave stale values.
   Future<void> _stepAnime(AnimeListEntry e, int delta) async {
     final id = e.anime.id;
-    if (_steppingIds.contains(id)) return;
+    final key = (ListKind.anime, id);
+    if (_steppingIds.contains(key)) return;
     final t = e.anime.numEpisodes;
     final max = (t != null && t > 0) ? t : 1 << 30;
     final next = (e.listStatus.progress + delta).clamp(0, max);
     if (next == e.listStatus.progress) return; // At the boundary: nothing to do.
-    // A single tap shouldn't silently finish a title — confirm first.
-    if (t != null &&
-        t > 0 &&
-        next >= t &&
-        e.listStatus.status != AnimeListStatuses.completed) {
-      if (!await _confirmComplete(e.anime.title, 'episode')) return;
+    setState(() => _steppingIds.add(key));
+    try {
+      // A single tap shouldn't silently finish a title — confirm first.
+      if (t != null &&
+          t > 0 &&
+          next >= t &&
+          e.listStatus.status != AnimeListStatuses.completed) {
+        if (!await _confirmComplete(e.anime.title, 'episode')) return;
+      }
+      final ok =
+          await ref.read(myAnimeListProvider.notifier).stepProgress(id, next);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Update failed. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _steppingIds.remove(key));
     }
-    setState(() => _steppingIds.add(id));
-    final ok =
-        await ref.read(myAnimeListProvider.notifier).stepProgress(id, next);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Update failed. Please try again.')),
-      );
-    }
-    if (mounted) setState(() => _steppingIds.remove(id));
   }
 
   Future<void> _stepManga(MangaListEntry e, int delta) async {
     final id = e.manga.id;
-    if (_steppingIds.contains(id)) return;
+    final key = (ListKind.manga, id);
+    if (_steppingIds.contains(key)) return;
     final t = e.manga.numChapters;
     final max = (t != null && t > 0) ? t : 1 << 30;
     final next = (e.listStatus.progress + delta).clamp(0, max);
     if (next == e.listStatus.progress) return; // At the boundary: nothing to do.
-    // A single tap shouldn't silently finish a title — confirm first.
-    if (t != null &&
-        t > 0 &&
-        next >= t &&
-        e.listStatus.status != MangaListStatuses.completed) {
-      if (!await _confirmComplete(e.manga.title, 'chapter')) return;
+    setState(() => _steppingIds.add(key));
+    try {
+      // A single tap shouldn't silently finish a title — confirm first.
+      if (t != null &&
+          t > 0 &&
+          next >= t &&
+          e.listStatus.status != MangaListStatuses.completed) {
+        if (!await _confirmComplete(e.manga.title, 'chapter')) return;
+      }
+      final ok =
+          await ref.read(myMangaListProvider.notifier).stepProgress(id, next);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Update failed. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _steppingIds.remove(key));
     }
-    setState(() => _steppingIds.add(id));
-    final ok =
-        await ref.read(myMangaListProvider.notifier).stepProgress(id, next);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Update failed. Please try again.')),
-      );
-    }
-    if (mounted) setState(() => _steppingIds.remove(id));
   }
 
   /// Asks before the stepper auto-completes an entry at its final
@@ -767,7 +775,7 @@ class _ListRow extends StatelessWidget {
     if (type != null) {
       parts.add(
         total != null && total! > 0
-            ? '$type ($total $unit'
+            ? '$type ($total ${total == 1 ? unit : '${unit}s'})'
             : type,
       );
     }
@@ -962,58 +970,129 @@ Future<void> showEditEntrySheet(
   bool isNew = false,
   VoidCallback? onSaved,
 }) {
-  final isAnime = kind == ListKind.anime;
-  final statuses = isAnime ? AnimeListStatuses.all : MangaListStatuses.all;
-  String statusLabel(String s) =>
-      isAnime ? AnimeListStatuses.label(s) : MangaListStatuses.label(s);
-  final rewatchNoun = isAnime ? 'Rewatch' : 'Reread';
-  final progressNoun = isAnime ? 'Episodes' : 'Chapters';
-  final originalStatus = status.status;
-
-  var newStatus = status.status;
-  var newScore = status.score;
-  var newProgress = status.progress;
-  var newRewatching = status.isRewatching;
-  var newTimesRewatched = status.timesRewatched;
-  var newRewatchValue = status.rewatchValue;
-  var newStartDate = status.startDate;
-  var newFinishDate = status.finishDate;
-  var newPriority = status.priority;
-  final commentsCtrl = TextEditingController(text: status.comments);
-
-  const rewatchLabels = ['—', 'Very Low', 'Low', 'Medium', 'High', 'Very High'];
-  const priorityLabels = ['Low', 'Medium', 'High'];
-
-  String fmtDate(String? ymd) {
-    if (ymd == null || ymd.isEmpty) return 'Select';
-    final dt = DateTime.tryParse(ymd);
-    if (dt == null) return ymd;
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
-  }
-
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (sheetContext) => StatefulBuilder(
-      builder: (context, setSheetState) {
-        final theme = Theme.of(context);
-        final scheme = theme.colorScheme;
+    builder: (_) => _EditEntrySheet(
+      kind: kind,
+      id: id,
+      title: title,
+      status: status,
+      total: total,
+      isNew: isNew,
+      onSaved: onSaved,
+    ),
+  );
+}
+
+class _EditEntrySheet extends ConsumerStatefulWidget {
+  final ListKind kind;
+  final int id;
+  final String title;
+  final MyListStatus status;
+  final int? total;
+  final bool isNew;
+  final VoidCallback? onSaved;
+
+  const _EditEntrySheet({
+    required this.kind,
+    required this.id,
+    required this.title,
+    required this.status,
+    required this.total,
+    required this.isNew,
+    required this.onSaved,
+  });
+
+  @override
+  ConsumerState<_EditEntrySheet> createState() => _EditEntrySheetState();
+}
+
+class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
+  late String newStatus;
+  late int newScore;
+  late int newProgress;
+  late bool newRewatching;
+  late int newTimesRewatched;
+  late int newRewatchValue;
+  String? newStartDate;
+  String? newFinishDate;
+  late int newPriority;
+  late final TextEditingController commentsCtrl;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.status;
+    newStatus = s.status;
+    newScore = s.score;
+    newProgress = s.progress;
+    newRewatching = s.isRewatching;
+    newTimesRewatched = s.timesRewatched;
+    newRewatchValue = s.rewatchValue;
+    newStartDate = s.startDate;
+    newFinishDate = s.finishDate;
+    newPriority = s.priority;
+    commentsCtrl = TextEditingController(text: s.comments);
+  }
+
+  @override
+  void dispose() {
+    commentsCtrl.dispose();
+    super.dispose();
+  }
+
+  void setSheetState(VoidCallback fn) => setState(fn);
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = widget.kind;
+    final id = widget.id;
+    final title = widget.title;
+    final status = widget.status;
+    final total = widget.total;
+    final isNew = widget.isNew;
+    final onSaved = widget.onSaved;
+
+    final isAnime = kind == ListKind.anime;
+    final statuses = isAnime ? AnimeListStatuses.all : MangaListStatuses.all;
+    String statusLabel(String s) =>
+        isAnime ? AnimeListStatuses.label(s) : MangaListStatuses.label(s);
+    final rewatchNoun = isAnime ? 'Rewatch' : 'Reread';
+    final progressNoun = isAnime ? 'Episodes' : 'Chapters';
+    final originalStatus = status.status;
+
+    const rewatchLabels = ['—', 'Very Low', 'Low', 'Medium', 'High', 'Very High'];
+    const priorityLabels = ['Low', 'Medium', 'High'];
+
+    String fmtDate(String? ymd) {
+      if (ymd == null || ymd.isEmpty) return 'Select';
+      final dt = DateTime.tryParse(ymd);
+      if (dt == null) return ymd;
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
+    }
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
         Future<void> save() async {
+          if (_busy) return;
+          setState(() => _busy = true);
           try {
             // Apply start/end date auto-setters from Settings.
             final autoSet = ref.read(dateAutoSetProvider);
@@ -1093,6 +1172,8 @@ Future<void> showEditEntrySheet(
               ScaffoldMessenger.of(context)
                   .showSnackBar(SnackBar(content: Text('Save failed: $e')));
             }
+          } finally {
+            if (mounted) setState(() => _busy = false);
           }
         }
 
@@ -1105,6 +1186,7 @@ Future<void> showEditEntrySheet(
             firstDate: DateTime(1970),
             lastDate: DateTime(2100),
           );
+          if (!mounted) return;
           if (picked != null) {
             final ymd =
                 '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
@@ -1251,7 +1333,7 @@ Future<void> showEditEntrySheet(
                     height: 48,
                     child: ListView.builder(
                       scrollDirection: Axis.horizontal,
-                      itemCount: (epEnd - epStart).clamp(0, 500),
+                      itemCount: (epEnd - epStart + 1).clamp(0, 500),
                       itemBuilder: (context, i) {
                         final n = epStart + i;
                         return pill(
@@ -1475,40 +1557,88 @@ Future<void> showEditEntrySheet(
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final repo = ref.read(listRepositoryProvider);
-                            try {
-                              if (isAnime) {
-                                await repo.deleteAnimeEntry(id);
-                              } else {
-                                await repo.deleteMangaEntry(id);
-                              }
-                              invalidateMyLists(ref);
-                              if (context.mounted) {
-                                Navigator.of(context).pop();
-                              }
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Delete failed: $e')),
-                                );
-                              }
-                            }
-                          },
-                          icon: const Icon(Icons.delete_outline),
-                          label: const Text('Remove'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: scheme.error,
+                      if (!isNew) ...[
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () async {
+                                    final confirm = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('Remove from list?'),
+                                        content: Text(
+                                          'Remove "$title" and its progress/score from your MyAnimeList?',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, false),
+                                            child: const Text('Cancel'),
+                                          ),
+                                          FilledButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, true),
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: scheme.error,
+                                              foregroundColor: scheme.onError,
+                                            ),
+                                            child: const Text('Remove'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (confirm != true || !mounted) return;
+                                    setState(() => _busy = true);
+                                    final repo =
+                                        ref.read(listRepositoryProvider);
+                                    try {
+                                      if (isAnime) {
+                                        await repo.deleteAnimeEntry(id);
+                                      } else {
+                                        await repo.deleteMangaEntry(id);
+                                      }
+                                      invalidateMyLists(ref);
+                                      onSaved?.call();
+                                      if (context.mounted) {
+                                        Navigator.of(context).pop();
+                                      }
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text('Delete failed: $e'),
+                                          ),
+                                        );
+                                      }
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() => _busy = false);
+                                      }
+                                    }
+                                  },
+                            icon: const Icon(Icons.delete_outline),
+                            label: const Text('Remove'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: scheme.error,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
+                        const SizedBox(width: 12),
+                      ],
                       Expanded(
                         child: FilledButton(
-                          onPressed: save,
-                          child: const Text('Save'),
+                          onPressed: _busy ? null : save,
+                          child: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('Save'),
                         ),
                       ),
                     ],
@@ -1518,7 +1648,5 @@ Future<void> showEditEntrySheet(
             ),
           ),
         );
-      },
-    ),
-  );
+  }
 }

@@ -61,9 +61,19 @@ jobs:
           echo "Release keystore decoded."
 
       - name: Build APK
+        env:
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          MAL_CLIENT_SECRET: ${{ secrets.MAL_CLIENT_SECRET }}
         run: |
           MODE="${{ github.event.inputs.build_mode || 'release' }}"
-          flutter build apk --$MODE --target-platform android-arm64 > "$RUNNER_TEMP/flutter-build.log" 2>&1
+          DART_DEFINES=()
+          if [ -n "$MAL_CLIENT_ID" ]; then
+            DART_DEFINES+=(--dart-define="MAL_CLIENT_ID=$MAL_CLIENT_ID")
+          fi
+          if [ -n "$MAL_CLIENT_SECRET" ]; then
+            DART_DEFINES+=(--dart-define="MAL_CLIENT_SECRET=$MAL_CLIENT_SECRET")
+          fi
+          flutter build apk --$MODE --target-platform android-arm64 "${DART_DEFINES[@]}" > "$RUNNER_TEMP/flutter-build.log" 2>&1
           code=$?
           cat "$RUNNER_TEMP/flutter-build.log"
           exit $code

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_links/app_links.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +32,9 @@ class MalClientApp extends ConsumerStatefulWidget {
 }
 
 class _MalClientAppState extends ConsumerState<MalClientApp> {
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<Uri>? _linkSub;
+
   /// OAuth codes already handed to the token exchange. The redirect can be
   /// delivered twice (initial link + stream); MAL codes are single-use, so
   /// each code must be exchanged exactly once.
@@ -41,6 +46,12 @@ class _MalClientAppState extends ConsumerState<MalClientApp> {
     _listenForOAuthRedirect();
   }
 
+  @override
+  void dispose() {
+    _linkSub?.cancel();
+    super.dispose();
+  }
+
   /// Captures the `malclient://oauth?code=...` redirect after the user
   /// authorizes in the browser, then completes the token exchange.
   Future<void> _listenForOAuthRedirect() async {
@@ -50,11 +61,14 @@ class _MalClientAppState extends ConsumerState<MalClientApp> {
       if (uri == null) return;
       if (uri.scheme == 'malclient' && uri.host == 'oauth') {
         final code = uri.queryParameters['code'];
+        final state = uri.queryParameters['state'];
         final error = uri.queryParameters['error'];
         if (code != null && code.isNotEmpty && _handledCodes.add(code)) {
-          ref.read(authControllerProvider.notifier).completeOAuth(code);
+          ref
+              .read(authControllerProvider.notifier)
+              .completeOAuth(code, state: state);
         } else if (error != null && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          _messengerKey.currentState?.showSnackBar(
             SnackBar(content: Text('Login cancelled: $error')),
           );
         }
@@ -62,7 +76,8 @@ class _MalClientAppState extends ConsumerState<MalClientApp> {
     }
 
     handle(await appLinks.getInitialLink());
-    appLinks.uriLinkStream.listen(handle);
+    if (!mounted) return;
+    _linkSub = appLinks.uriLinkStream.listen(handle);
   }
 
   @override
@@ -112,6 +127,7 @@ class _MalClientAppState extends ConsumerState<MalClientApp> {
         );
 
         return MaterialApp.router(
+          scaffoldMessengerKey: _messengerKey,
           title: 'MyAL',
           debugShowCheckedModeBanner: false,
           theme: buildAppTheme(

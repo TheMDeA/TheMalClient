@@ -25,24 +25,32 @@ class ListRepository {
       if (status == null) return List.of(_demoAnime);
       return _demoAnime.where((e) => e.listStatus.status == status).toList();
     }
-    final res = await _client.dio.get(
-      '/users/@me/animelist',
-      queryParameters: {
-        'fields':
-            'list_status,media_type,status,genres,mean,rank,popularity,num_list_users,num_scoring_users,rating,num_episodes,start_date,broadcast',
-        'limit': 200,
-        if (status case final st) 'status': st,
-        'sort': 'list_updated_at',
-      },
-    );
-    final data = res.data;
-    if (data is! Map<String, dynamic> || data['data'] is! List) {
-      return const [];
+    final entries = <AnimeListEntry>[];
+    String? nextUrl;
+    var first = true;
+    while (first || (nextUrl != null && nextUrl.isNotEmpty)) {
+      final res = first
+          ? await _client.dio.get(
+              '/users/@me/animelist',
+              queryParameters: {
+                'fields':
+                    'list_status,media_type,status,genres,mean,rank,popularity,num_list_users,num_scoring_users,rating,num_episodes,start_date,broadcast',
+                'limit': 1000,
+                'status': ?status,
+                'sort': 'list_updated_at',
+              },
+            )
+          : await _client.dio.getUri(Uri.parse(nextUrl!));
+      first = false;
+      final data = res.data;
+      if (data is! Map<String, dynamic> || data['data'] is! List) break;
+      for (final e in data['data'] as List) {
+        if (e is Map<String, dynamic>) entries.add(AnimeListEntry.fromMal(e));
+      }
+      final paging = data['paging'];
+      nextUrl = paging is Map ? paging['next'] as String? : null;
     }
-    return [
-      for (final e in data['data'] as List)
-        if (e is Map<String, dynamic>) AnimeListEntry.fromMal(e)
-    ];
+    return entries;
   }
 
   Future<List<MangaListEntry>> mangaList({String? status}) async {
@@ -50,24 +58,32 @@ class ListRepository {
       if (status == null) return List.of(_demoManga);
       return _demoManga.where((e) => e.listStatus.status == status).toList();
     }
-    final res = await _client.dio.get(
-      '/users/@me/mangalist',
-      queryParameters: {
-        'fields':
-            'list_status,media_type,status,genres,mean,rank,popularity,num_list_users,num_scoring_users,num_chapters,num_volumes,start_date',
-        'limit': 200,
-        if (status case final st) 'status': st,
-        'sort': 'list_updated_at',
-      },
-    );
-    final data = res.data;
-    if (data is! Map<String, dynamic> || data['data'] is! List) {
-      return const [];
+    final entries = <MangaListEntry>[];
+    String? nextUrl;
+    var first = true;
+    while (first || (nextUrl != null && nextUrl.isNotEmpty)) {
+      final res = first
+          ? await _client.dio.get(
+              '/users/@me/mangalist',
+              queryParameters: {
+                'fields':
+                    'list_status,media_type,status,genres,mean,rank,popularity,num_list_users,num_scoring_users,num_chapters,num_volumes,start_date',
+                'limit': 1000,
+                'status': ?status,
+                'sort': 'list_updated_at',
+              },
+            )
+          : await _client.dio.getUri(Uri.parse(nextUrl!));
+      first = false;
+      final data = res.data;
+      if (data is! Map<String, dynamic> || data['data'] is! List) break;
+      for (final e in data['data'] as List) {
+        if (e is Map<String, dynamic>) entries.add(MangaListEntry.fromMal(e));
+      }
+      final paging = data['paging'];
+      nextUrl = paging is Map ? paging['next'] as String? : null;
     }
-    return [
-      for (final e in data['data'] as List)
-        if (e is Map<String, dynamic>) MangaListEntry.fromMal(e)
-    ];
+    return entries;
   }
 
   /// Creates or updates the user's status for an anime entry.

@@ -2,6 +2,20 @@
 
 All notable changes to MALClient (Flutter rewrite) are documented here.
 
+## [1.3.1] - 2026-12-28
+- Security: moved MAL OAuth client credentials out of source control to build-time `--dart-define` secrets and added OAuth2 `state` CSRF verification
+- Fixed `Discover` screen crash caused by using `SingleTickerProviderStateMixin` with two `TabController`s, fixed deep links on revisit (`?tab=...`, `?focusSearch=true`), and fixed the Seasonal tab retry button
+- Fixed poster dominant-color tint extraction on detail pages (decoding now runs on the root isolate with pure-Dart histogram calculation in `compute()`)
+- Fixed My List truncation at 200 entries by paginating MAL anime and manga lists up to 1,000 items per page
+- Fixed My List editor: disposed `TextEditingController` properly, fixed the off-by-one that hid the final episode/chapter pill, closed the missing parenthesis on list rows, hid Remove on new entries, added delete confirmation and in-flight loading guards, and refreshed detail pages after save/delete
+- Fixed My List stepper race conditions, anime/manga ID collisions, negative progress clamping, and per-entry rollback on failure
+- Fixed concurrent OAuth token refresh races with single-flight deduplication and automatic session expiry handling on failed 401 refreshes
+- Fixed OAuth cancellation SnackBar crash and cancelled the deep-link stream subscription on dispose
+- Fixed in-app updater: preserved active `.apk.part` files for resumable downloads, verified download completeness before caching, enforced HTTPS GitHub release hosts, sanitized version filenames, and added a missing `mounted` check
+- Fixed JST-to-local weekday rollover on Airing Schedule and Detail More Info, and guarded short date strings against `RangeError` crashes
+- Fixed Home screen: made news cards tappable, fixed Suggested Anime retry, and awaited refresh futures
+- Fixed Setup font picker calling `ref.watch` inside a bottom sheet builder, and removed dead `jikan_repository.dart`
+
 ## [1.3.0] - 2026-10-14
 - List Preferences: choose default tabs for the My List screen (anime/manga section, anime status, manga status); 'None' falls back to the last opened tab
 - Fixed the detail-page airing countdown not showing aired/next episode info when MAL reports an unknown episode total

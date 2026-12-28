@@ -46,6 +46,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
     HapticFeedback.mediumImpact();
     try {
       final cached = await isApkCached(widget.info.version);
+      if (!mounted) return;
       if (cached) {
         setState(() => _phase = _Phase.installing);
       } else {

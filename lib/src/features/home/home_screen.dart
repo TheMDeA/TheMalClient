@@ -5,6 +5,7 @@ import 'package:malclient/src/core/providers.dart';
 import 'package:malclient/src/data/models/media.dart';
 import 'package:malclient/src/widgets/poster_card.dart';
 import 'package:malclient/src/widgets/section_widgets.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Home tab: greeting header, filter chips, news rail, seasonal rail,
 /// suggested rail. DailyAL-inspired, M3 components.
@@ -28,6 +29,11 @@ class HomeScreen extends ConsumerWidget {
             ref.invalidate(seasonalAnimeProvider);
             ref.invalidate(topAnimeProvider);
             ref.invalidate(homeNewsProvider);
+            await Future.wait([
+              ref.read(seasonalAnimeProvider.future).catchError((_) => const <AnimeSummary>[]),
+              ref.read(topAnimeProvider.future).catchError((_) => const <AnimeSummary>[]),
+              ref.read(homeNewsProvider.future).catchError((_) => const <NewsItem>[]),
+            ]);
           },
           child: CustomScrollView(
             slivers: [
@@ -47,7 +53,12 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
               SliverToBoxAdapter(
-                child: _animeRail(context, ref, seasonal, ListKind.anime),
+                child: _animeRail(
+                  context,
+                  ref,
+                  seasonal,
+                  seasonalAnimeProvider,
+                ),
               ),
               SliverToBoxAdapter(
                 child: SectionHeader(
@@ -56,7 +67,12 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
               SliverToBoxAdapter(
-                child: _animeRail(context, ref, top, ListKind.anime),
+                child: _animeRail(
+                  context,
+                  ref,
+                  top,
+                  topAnimeProvider,
+                ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 24)),
             ],
@@ -94,10 +110,12 @@ class HomeScreen extends ConsumerWidget {
           ),
           IconButton(
             icon: const Icon(Icons.bookmark_border),
+            tooltip: 'My List',
             onPressed: () => context.go('/mylist'),
           ),
           IconButton(
             icon: const Icon(Icons.search),
+            tooltip: 'Search',
             onPressed: () => context.go('/discover?focusSearch=true'),
           ),
         ],
@@ -162,8 +180,12 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _animeRail(BuildContext context, WidgetRef ref,
-      AsyncValue<List<AnimeSummary>> value, ListKind kind) {
+  Widget _animeRail(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<List<AnimeSummary>> value,
+    FutureProvider<List<AnimeSummary>> provider,
+  ) {
     return value.when(
       data: (items) => PosterRail(
         cards: [
@@ -184,7 +206,7 @@ class HomeScreen extends ConsumerWidget {
       ),
       error: (e, _) => AsyncSection.error(
         error: e,
-        onRetry: () => ref.invalidate(seasonalAnimeProvider),
+        onRetry: () => ref.invalidate(provider),
       ),
     );
   }
@@ -195,6 +217,28 @@ class _NewsCard extends StatelessWidget {
 
   const _NewsCard({required this.item});
 
+  Future<void> _open(BuildContext context) async {
+    final uri = Uri.tryParse(item.url);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return;
+    }
+    try {
+      final launched =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open article link.')),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open article link.')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -202,49 +246,55 @@ class _NewsCard extends StatelessWidget {
     return SizedBox(
       width: 300,
       child: Card.filled(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              PosterImage(
-                url: item.imageUrl,
-                title: item.title,
-                width: 86,
-                height: 130,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 6),
-                    Expanded(
-                      child: Text(
-                        item.excerpt,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: item.url.isEmpty ? null : () => _open(context),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                PosterImage(
+                  url: item.imageUrl,
+                  title: item.title,
+                  width: 86,
+                  height: 130,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodySmall?.copyWith(
+                        style: textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: Text(
+                          item.excerpt,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        item.date.length >= 10
+                            ? item.date.substring(0, 10)
+                            : item.date,
+                        style: textTheme.labelSmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
-                    ),
-                    Text(
-                      item.date.length >= 10 ? item.date.substring(0, 10) : item.date,
-                      style: textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -60,7 +60,7 @@ class AuthController extends AsyncNotifier<AuthState> {
     }
     if (await repo.hasTokens()) {
       try {
-        final user = await ref.watch(mediaRepositoryProvider).myUser();
+        final user = await ref.read(mediaRepositoryProvider).myUser();
         return AuthState(AuthStatus.authenticated, user);
       } catch (_) {
         // Tokens invalid and refresh failed -> fall through to logged out.
@@ -78,16 +78,16 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 
   /// Called when the `malclient://oauth?code=...` redirect is captured.
-  Future<void> completeOAuth(String code) async {
-    state = const AsyncLoading();
+  Future<void> completeOAuth(String code, {String? state}) async {
+    this.state = const AsyncLoading();
     try {
       final repo = ref.read(authRepositoryProvider);
-      await repo.exchangeCode(code);
+      await repo.exchangeCode(code, state: state);
       _invalidateRepos();
       final user = await ref.read(mediaRepositoryProvider).myUser();
-      state = AsyncData(AuthState(AuthStatus.authenticated, user, true));
+      this.state = AsyncData(AuthState(AuthStatus.authenticated, user, true));
     } catch (e, st) {
-      state = AsyncError(e, st);
+      this.state = AsyncError(e, st);
     }
   }
 
@@ -120,6 +120,7 @@ final malApiClientProvider = Provider<MalApiClient>((ref) {
   return MalApiClient(
     getAccessToken: repo.getValidAccessToken,
     refreshToken: repo.refresh,
+    onAuthExpired: () => ref.read(authControllerProvider.notifier).logout(),
   );
 });
 
@@ -600,7 +601,9 @@ class MyAnimeList extends AsyncNotifier<List<AnimeListEntry>> {
       _ => null,
     };
     final total = current?.anime.numEpisodes;
-    final capped = (total != null && total > 0) ? next.clamp(0, total) : next;
+    final capped = (total != null && total > 0)
+        ? next.clamp(0, total)
+        : (next < 0 ? 0 : next);
     final isIncrement = capped > (current?.listStatus.progress ?? 0);
     final startWatching = current != null &&
         isIncrement &&
@@ -658,7 +661,14 @@ class MyAnimeList extends AsyncNotifier<List<AnimeListEntry>> {
       ref.invalidate(animeDetailProvider(id));
       return true;
     } catch (_) {
-      state = prev;
+      if (current != null) {
+        state = state.whenData(
+          (items) => [
+            for (final item in items)
+              if (item.anime.id == id) current else item,
+          ],
+        );
+      }
       return false;
     }
   }
@@ -685,7 +695,9 @@ class MyMangaList extends AsyncNotifier<List<MangaListEntry>> {
       _ => null,
     };
     final total = current?.manga.numChapters;
-    final capped = (total != null && total > 0) ? next.clamp(0, total) : next;
+    final capped = (total != null && total > 0)
+        ? next.clamp(0, total)
+        : (next < 0 ? 0 : next);
     final isIncrement = capped > (current?.listStatus.progress ?? 0);
     final startReading = current != null &&
         isIncrement &&
@@ -743,7 +755,14 @@ class MyMangaList extends AsyncNotifier<List<MangaListEntry>> {
       ref.invalidate(mangaDetailProvider(id));
       return true;
     } catch (_) {
-      state = prev;
+      if (current != null) {
+        state = state.whenData(
+          (items) => [
+            for (final item in items)
+              if (item.manga.id == id) current else item,
+          ],
+        );
+      }
       return false;
     }
   }

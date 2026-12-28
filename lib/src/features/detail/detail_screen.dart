@@ -1,6 +1,4 @@
 import 'dart:async';
-
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -78,41 +76,28 @@ final _posterTintProvider =
     final file = await DefaultCacheManager()
         .getSingleFile(url)
         .timeout(const Duration(seconds: 10));
-    return await compute(_dominantColorOf, file.path);
-  } catch (_) {
-    return null;
-  }
-});
-
-/// Background-isolate entry point: decodes a downscaled copy of the cached
-/// poster file and returns its deepened dominant color (or null).
-Future<Color?> _dominantColorOf(String path) async {
-  try {
-    final bytes = await File(path).readAsBytes();
+    final bytes = await file.readAsBytes();
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: 120);
-    final frame = await codec.getNextFrame();
-    final image = frame.image;
-    final byteData = await image.toByteData();
-    image.dispose();
-    if (byteData == null) return null;
-    // 6-bit-per-channel bucket histogram over rawRgba pixels.
-    final buckets = <int, int>{};
-    for (final p in byteData.buffer.asUint32List()) {
-      if ((p >> 24) & 0xFF < 128) continue; // skip transparent pixels
-      final key = (((p & 0xFF) >> 2) << 12) |
-          ((((p >> 8) & 0xFF) >> 2) << 6) |
-          (((p >> 16) & 0xFF) >> 2);
-      buckets[key] = (buckets[key] ?? 0) + 1;
-    }
-    if (buckets.isEmpty) return null;
-    var bestKey = 0;
-    var bestCount = 0;
-    buckets.forEach((key, count) {
-      if (count > bestCount) {
-        bestCount = count;
-        bestKey = key;
+    ByteData? byteData;
+    try {
+      final frame = await codec.getNextFrame();
+      try {
+        byteData = await frame.image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+      } finally {
+        frame.image.dispose();
       }
-    });
+    } finally {
+      codec.dispose();
+    }
+    if (byteData == null) return null;
+    final rgba = byteData.buffer.asUint8List(
+      byteData.offsetInBytes,
+      byteData.lengthInBytes,
+    );
+    final bestKey = await compute(_dominantBucketOfRgba, rgba);
+    if (bestKey == null) return null;
     final hsl = HSLColor.fromColor(
       Color.fromARGB(
         255,
@@ -126,6 +111,28 @@ Future<Color?> _dominantColorOf(String path) async {
   } catch (_) {
     return null;
   }
+});
+
+/// Background-isolate entry point: pure-Dart 6-bit-per-channel bucket
+/// histogram over raw RGBA pixels, returning the dominant bucket key (or null).
+int? _dominantBucketOfRgba(Uint8List rgba) {
+  final buckets = <int, int>{};
+  for (var i = 0; i + 3 < rgba.length; i += 4) {
+    if (rgba[i + 3] < 128) continue; // skip transparent pixels
+    final key =
+        ((rgba[i] >> 2) << 12) | ((rgba[i + 1] >> 2) << 6) | (rgba[i + 2] >> 2);
+    buckets[key] = (buckets[key] ?? 0) + 1;
+  }
+  if (buckets.isEmpty) return null;
+  var bestKey = 0;
+  var bestCount = 0;
+  buckets.forEach((key, count) {
+    if (count > bestCount) {
+      bestCount = count;
+      bestKey = key;
+    }
+  });
+  return bestKey;
 }
 
 class _DetailBody extends ConsumerStatefulWidget {
@@ -311,8 +318,13 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
       total: widget.detail.totalCount,
       isNew: widget.detail.myListStatus == null,
       // Refresh the header pill (and everything else) right after saving.
-      onSaved: () => ref.invalidate(
-          titleDetailProvider((id: widget.detail.id, kind: widget.kind))),
+      onSaved: () {
+        if (widget.kind == ListKind.anime) {
+          ref.invalidate(animeDetailProvider(widget.detail.id));
+        } else {
+          ref.invalidate(mangaDetailProvider(widget.detail.id));
+        }
+      },
     );
   }
 
@@ -1987,7 +1999,8 @@ class _MoreInfoTab extends StatelessWidget {
     if (d.seasonYear != null) {
       return '${_cap(d.season)} ${d.seasonYear}';
     }
-    return d.airedFrom?.substring(0, 4) ?? '—';
+    final from = d.airedFrom;
+    return from != null && from.length >= 4 ? from.substring(0, 4) : '—';
   }
 
   /// "2026-04-01 to 2026-06-24"
@@ -2015,14 +2028,24 @@ class _MoreInfoTab extends StatelessWidget {
       final parts = time.split(':');
       final hour = int.parse(parts[0]);
       final minute = int.parse(parts[1]);
-      // JST -> UTC -> local.
-      final jst = DateTime.utc(2026, 1, 1, hour, minute);
-      final local = jst.subtract(const Duration(hours: 9)).toLocal();
+      final targetWeekday = _weekdayNumber(day);
+      // 2026-01-05 is a Monday, so 2026-01-(4 + targetWeekday) has that weekday.
+      // Treat the reference as JST (UTC+9), convert to UTC, then to local.
+      final jstAsUtc = DateTime.utc(
+        2026,
+        1,
+        4 + (targetWeekday ?? DateTime.monday),
+        hour,
+        minute,
+      );
+      final local = jstAsUtc.subtract(const Duration(hours: 9)).toLocal();
       final h = local.hour;
       final period = h >= 12 ? 'PM' : 'AM';
       final h12 = h % 12 == 0 ? 12 : h % 12;
       final m = local.minute.toString().padLeft(2, '0');
-      final weekday = _shortDay(day);
+      const shortDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      final weekday =
+          targetWeekday != null ? shortDays[local.weekday - 1] : day;
       final tz = DateTime.now().timeZoneName;
       return '$h12:$m $period $weekday ($tz)';
     } catch (_) {
@@ -2030,15 +2053,15 @@ class _MoreInfoTab extends StatelessWidget {
     }
   }
 
-  String _shortDay(String day) => switch (day.toLowerCase()) {
-    'monday' || 'mondays' => 'Mon',
-    'tuesday' || 'tuesdays' => 'Tue',
-    'wednesday' || 'wednesdays' => 'Wed',
-    'thursday' || 'thursdays' => 'Thu',
-    'friday' || 'fridays' => 'Fri',
-    'saturday' || 'saturdays' => 'Sat',
-    'sunday' || 'sundays' => 'Sun',
-    _ => day,
+  int? _weekdayNumber(String day) => switch (day.toLowerCase()) {
+    'monday' || 'mondays' => DateTime.monday,
+    'tuesday' || 'tuesdays' => DateTime.tuesday,
+    'wednesday' || 'wednesdays' => DateTime.wednesday,
+    'thursday' || 'thursdays' => DateTime.thursday,
+    'friday' || 'fridays' => DateTime.friday,
+    'saturday' || 'saturdays' => DateTime.saturday,
+    'sunday' || 'sundays' => DateTime.sunday,
+    _ => null,
   };
 
   String? _prettyRating(String? r) => switch (r) {

@@ -14,6 +14,7 @@ class MalApiClient {
   MalApiClient({
     required Future<String?> Function() getAccessToken,
     required Future<bool> Function() refreshToken,
+    void Function()? onAuthExpired,
   }) : dio = Dio(BaseOptions(
           baseUrl: malApiBase,
           connectTimeout: const Duration(seconds: 15),
@@ -33,7 +34,12 @@ class MalApiClient {
         onError: (error, handler) async {
           final req = error.requestOptions;
           final alreadyRetried = req.extra['retried_after_401'] == true;
-          if (error.response?.statusCode == 401 && !alreadyRetried) {
+          final authHeader = req.headers['Authorization'] as String?;
+          final usedBearer =
+              authHeader != null && authHeader.startsWith('Bearer ');
+          if (error.response?.statusCode == 401 &&
+              usedBearer &&
+              !alreadyRetried) {
             final refreshed = await refreshToken();
             if (refreshed) {
               final token = await getAccessToken();
@@ -47,6 +53,8 @@ class MalApiClient {
               } catch (_) {
                 // fall through to the original error
               }
+            } else {
+              onAuthExpired?.call();
             }
           }
           handler.next(error);

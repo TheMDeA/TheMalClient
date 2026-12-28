@@ -18,12 +18,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AuthRepository {
   final FlutterSecureStorage _storage;
   final SharedPreferences _prefs;
-  final Dio _tokenDio = Dio();
+  final Dio _tokenDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 20),
+    ),
+  );
+  Future<bool>? _refreshFuture;
 
   static const _kAccess = 'mal_access_token';
   static const _kRefresh = 'mal_refresh_token';
   static const _kExpiry = 'mal_token_expiry_ms';
   static const _kVerifier = 'mal_code_verifier';
+  static const _kState = 'mal_oauth_state';
   static const _kDemo = 'demo_mode';
 
   AuthRepository(this._storage, this._prefs);
@@ -114,9 +121,23 @@ class AuthRepository {
     return detail.toLowerCase().contains('client authentication failed');
   }
 
-  /// Tries to refresh the access token. Returns false when there is no
-  /// refresh token or the refresh failed (caller should log out).
-  Future<bool> refresh() async {
+  /// Tries to refresh the access token. Concurrent callers share a single
+  /// in-flight request so MAL's refresh-token rotation never collides.
+  /// Returns false when there is no refresh token or the refresh failed
+  /// (caller should log out).
+  Future<bool> refresh() {
+    final inFlight = _refreshFuture;
+    if (inFlight != null) return inFlight;
+    final future = _performRefresh();
+    _refreshFuture = future;
+    return future.whenComplete(() {
+      if (identical(_refreshFuture, future)) {
+        _refreshFuture = null;
+      }
+    });
+  }
+
+  Future<bool> _performRefresh() async {
     final refreshToken = await _storage.read(key: _kRefresh);
     if (refreshToken == null || refreshToken.isEmpty) return false;
     for (final useBasic in [false, true]) {
@@ -143,11 +164,12 @@ class AuthRepository {
 
   // ---------- PKCE login ----------
 
-  String _makeVerifier() {
+  String _makeRandomToken(int length) {
     const chars =
         'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
     final rnd = Random.secure();
-    return List.generate(96, (_) => chars[rnd.nextInt(chars.length)]).join();
+    return List.generate(length, (_) => chars[rnd.nextInt(chars.length)])
+        .join();
   }
 
   String _challengeFor(String verifier) {
@@ -156,17 +178,20 @@ class AuthRepository {
     return verifier;
   }
 
-  /// Builds the MAL authorize URL and stores the PKCE verifier for the
-  /// later token exchange.
+  /// Builds the MAL authorize URL and stores the PKCE verifier and OAuth2
+  /// state nonce for the later token exchange.
   Future<Uri> beginLogin() async {
-    final verifier = _makeVerifier();
+    final verifier = _makeRandomToken(96);
+    final state = _makeRandomToken(32);
     await _storage.write(key: _kVerifier, value: verifier);
+    await _storage.write(key: _kState, value: state);
     return Uri.parse(malAuthorizeUrl).replace(queryParameters: {
       'response_type': 'code',
       'client_id': malClientId,
       'redirect_uri': malRedirectUri,
       'code_challenge': _challengeFor(verifier),
       'code_challenge_method': 'plain',
+      'state': state,
     });
   }
 
@@ -181,7 +206,11 @@ class AuthRepository {
   /// Client authentication is tried as MAL Scheme 2 first (`client_secret`
   /// in the body); if MAL answers 401 "Client authentication failed" we
   /// retry once as Scheme 1 (HTTP Basic with the secret).
-  Future<void> exchangeCode(String code) async {
+  Future<void> exchangeCode(String code, {String? state}) async {
+    final expectedState = await _storage.read(key: _kState);
+    if (expectedState == null || expectedState != state) {
+      throw StateError('OAuth state mismatch; please restart login.');
+    }
     final verifier = await _storage.read(key: _kVerifier);
     if (verifier == null) {
       throw StateError('No PKCE verifier stored; restart login.');
@@ -228,9 +257,10 @@ class AuthRepository {
         try {
           final res =
               await _postToken(tokenData(redirectForms[r]), useBasic);
-          await _storage.delete(key: _kVerifier);
-          await setDemoMode(false);
           await _saveTokens(res.data as Map<String, dynamic>);
+          await _storage.delete(key: _kVerifier);
+          await _storage.delete(key: _kState);
+          await setDemoMode(false);
           return;
         } on DioException catch (e) {
           if (e.type == DioExceptionType.connectionError && i < attempts) {
@@ -310,6 +340,7 @@ class AuthRepository {
     await _storage.delete(key: _kRefresh);
     await _storage.delete(key: _kExpiry);
     await _storage.delete(key: _kVerifier);
+    await _storage.delete(key: _kState);
     await setDemoMode(false);
   }
 }

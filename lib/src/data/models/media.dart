@@ -948,7 +948,11 @@ class StaffDetail {
           for (final n in (json['alternate_names'] as List))
             if (n is String && n.isNotEmpty) n,
       ],
-      birthday: (json['birthday'] as String?)?.substring(0, 10),
+      birthday: () {
+        final b = json['birthday'] as String?;
+        if (b == null || b.isEmpty) return null;
+        return b.length >= 10 ? b.substring(0, 10) : b;
+      }(),
       favorites: (json['favorites'] as num?)?.toInt() ?? 0,
       about: json['about'] as String?,
     );
