@@ -114,6 +114,26 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
     }
     final sorted = List<AnimeListEntry>.of(out);
     sorted.sort((a, b) {
+      if (f.sortBy == 'start_date') {
+        final sa = a.listStatus.startDate;
+        final sb = b.listStatus.startDate;
+        final aEmpty = sa == null || sa.isEmpty;
+        final bEmpty = sb == null || sb.isEmpty;
+        if (aEmpty && bEmpty) return 0;
+        if (aEmpty) return 1;
+        if (bEmpty) return -1;
+        final cmp = sa.compareTo(sb);
+        return f.sortDesc ? -cmp : cmp;
+      }
+      if (f.sortBy == 'popularity') {
+        final pa = a.anime.popularity;
+        final pb = b.anime.popularity;
+        if (pa == null && pb == null) return 0;
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        final cmp = pa.compareTo(pb);
+        return f.sortDesc ? -cmp : cmp;
+      }
       final int cmp;
       switch (f.sortBy) {
         case 'title':
@@ -122,14 +142,6 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
           );
         case 'list_score':
           cmp = a.listStatus.score.compareTo(b.listStatus.score);
-        case 'start_date':
-          cmp = (a.listStatus.startDate ?? '').compareTo(
-            b.listStatus.startDate ?? '',
-          );
-        case 'popularity':
-          cmp = (a.anime.popularity ?? 999999).compareTo(
-            b.anime.popularity ?? 999999,
-          );
         case 'list_users':
           cmp = (a.anime.numListUsers ?? 0).compareTo(
             b.anime.numListUsers ?? 0,
@@ -183,6 +195,26 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
     }
     final sorted = List<MangaListEntry>.of(out);
     sorted.sort((a, b) {
+      if (f.sortBy == 'start_date') {
+        final sa = a.listStatus.startDate;
+        final sb = b.listStatus.startDate;
+        final aEmpty = sa == null || sa.isEmpty;
+        final bEmpty = sb == null || sb.isEmpty;
+        if (aEmpty && bEmpty) return 0;
+        if (aEmpty) return 1;
+        if (bEmpty) return -1;
+        final cmp = sa.compareTo(sb);
+        return f.sortDesc ? -cmp : cmp;
+      }
+      if (f.sortBy == 'popularity') {
+        final pa = a.manga.popularity;
+        final pb = b.manga.popularity;
+        if (pa == null && pb == null) return 0;
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        final cmp = pa.compareTo(pb);
+        return f.sortDesc ? -cmp : cmp;
+      }
       final int cmp;
       switch (f.sortBy) {
         case 'title':
@@ -191,14 +223,6 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
           );
         case 'list_score':
           cmp = a.listStatus.score.compareTo(b.listStatus.score);
-        case 'start_date':
-          cmp = (a.listStatus.startDate ?? '').compareTo(
-            b.listStatus.startDate ?? '',
-          );
-        case 'popularity':
-          cmp = (a.manga.popularity ?? 999999).compareTo(
-            b.manga.popularity ?? 999999,
-          );
         case 'list_users':
           cmp = (a.manga.numListUsers ?? 0).compareTo(
             b.manga.numListUsers ?? 0,
@@ -240,7 +264,11 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
                   Consumer(
                     builder: (context, ref, _) {
                       final f = ref.watch(listFilterProvider);
-                      final active = f.hasActiveFilters || !f.isDefaultSort;
+                      final active =
+                          f.hasActiveFiltersFor(
+                            isAnime: _kind == ListKind.anime,
+                          ) ||
+                          !f.isDefaultSort;
                       return IconButton(
                         icon: Badge(
                           isLabelVisible: active,
@@ -367,52 +395,69 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
     return value.when(
       data: (items) {
         final shown = _applyAnimeFilterSort(items, filter);
-        if (shown.isEmpty) {
-          return const Center(child: Text('No entries match.'));
-        }
         return RefreshIndicator(
-          onRefresh: () async => invalidateMyLists(ref),
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-            itemCount: shown.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (_, i) {
-              final e = shown[i];
-              return Entrance(
-                index: i,
-                child: _ListRow(
-                  id: e.anime.id,
-                  kind: 'anime',
-                  imageUrl: e.anime.imageUrl,
-                  title: e.anime.title,
-                  mean: e.anime.mean,
-                  numListUsers: e.anime.numListUsers,
-                  listStatus: e.listStatus,
-                  mediaType: e.anime.mediaType,
-                  total: e.anime.numEpisodes,
-                  unit: 'ep',
-                  genres: e.anime.genres,
-                  isAiring: e.anime.isAiring,
-                  broadcastDay: e.anime.broadcastDay,
-                  broadcastTime: e.anime.broadcastTime,
-                  airedFrom: e.anime.airedFrom,
-                  compact: filter.compactRows,
-                  stepping: _steppingIds.contains((ListKind.anime, e.anime.id)),
-                  onTap: () => context.push('/detail/anime/${e.anime.id}'),
-                  onEdit: () => showEditEntrySheet(
-                    context,
-                    ref,
-                    kind: ListKind.anime,
-                    id: e.anime.id,
-                    title: e.anime.title,
-                    status: e.listStatus,
-                    total: e.anime.numEpisodes,
-                  ),
-                  onStep: (delta) => _stepAnime(e, delta),
+          onRefresh: () async {
+            ref.invalidate(myAnimeListProvider);
+            try {
+              await ref.read(myAnimeListProvider.future);
+            } catch (_) {}
+          },
+          child: shown.isEmpty
+              ? const CustomScrollView(
+                  physics: AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: Text('No entries match.')),
+                    ),
+                  ],
+                )
+              : ListView.separated(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  itemCount: shown.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final e = shown[i];
+                    return Entrance(
+                      index: i,
+                      child: _ListRow(
+                        id: e.anime.id,
+                        kind: 'anime',
+                        imageUrl: e.anime.imageUrl,
+                        title: e.anime.title,
+                        mean: e.anime.mean,
+                        numListUsers: e.anime.numListUsers,
+                        listStatus: e.listStatus,
+                        mediaType: e.anime.mediaType,
+                        total: e.anime.numEpisodes,
+                        unit: 'ep',
+                        genres: e.anime.genres,
+                        isAiring: e.anime.isAiring,
+                        broadcastDay: e.anime.broadcastDay,
+                        broadcastTime: e.anime.broadcastTime,
+                        airedFrom: e.anime.airedFrom,
+                        compact: filter.compactRows,
+                        stepping: _steppingIds.contains((
+                          ListKind.anime,
+                          e.anime.id,
+                        )),
+                        onTap: () => context.push('/detail/anime/${e.anime.id}'),
+                        onEdit: () => showEditEntrySheet(
+                          context,
+                          ref,
+                          kind: ListKind.anime,
+                          id: e.anime.id,
+                          title: e.anime.title,
+                          status: e.listStatus,
+                          total: e.anime.numEpisodes,
+                        ),
+                        onStep: (delta) => _stepAnime(e, delta),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         );
       },
       loading: () => ListView.separated(
@@ -432,52 +477,69 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
     return value.when(
       data: (items) {
         final shown = _applyMangaFilterSort(items, filter);
-        if (shown.isEmpty) {
-          return const Center(child: Text('No entries match.'));
-        }
         return RefreshIndicator(
-          onRefresh: () async => invalidateMyLists(ref),
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-            itemCount: shown.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (_, i) {
-              final e = shown[i];
-              return Entrance(
-                index: i,
-                child: _ListRow(
-                  id: e.manga.id,
-                  kind: 'manga',
-                  imageUrl: e.manga.imageUrl,
-                  title: e.manga.title,
-                  mean: e.manga.mean,
-                  numListUsers: e.manga.numListUsers,
-                  listStatus: e.listStatus,
-                  mediaType: e.manga.mediaType,
-                  total: e.manga.numChapters,
-                  unit: 'ch',
-                  genres: e.manga.genres,
-                  isAiring: false,
-                  broadcastDay: null,
-                  broadcastTime: null,
-                  airedFrom: null,
-                  compact: filter.compactRows,
-                  stepping: _steppingIds.contains((ListKind.manga, e.manga.id)),
-                  onTap: () => context.push('/detail/manga/${e.manga.id}'),
-                  onEdit: () => showEditEntrySheet(
-                    context,
-                    ref,
-                    kind: ListKind.manga,
-                    id: e.manga.id,
-                    title: e.manga.title,
-                    status: e.listStatus,
-                    total: e.manga.numChapters,
-                  ),
-                  onStep: (delta) => _stepManga(e, delta),
+          onRefresh: () async {
+            ref.invalidate(myMangaListProvider);
+            try {
+              await ref.read(myMangaListProvider.future);
+            } catch (_) {}
+          },
+          child: shown.isEmpty
+              ? const CustomScrollView(
+                  physics: AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: Text('No entries match.')),
+                    ),
+                  ],
+                )
+              : ListView.separated(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  itemCount: shown.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final e = shown[i];
+                    return Entrance(
+                      index: i,
+                      child: _ListRow(
+                        id: e.manga.id,
+                        kind: 'manga',
+                        imageUrl: e.manga.imageUrl,
+                        title: e.manga.title,
+                        mean: e.manga.mean,
+                        numListUsers: e.manga.numListUsers,
+                        listStatus: e.listStatus,
+                        mediaType: e.manga.mediaType,
+                        total: e.manga.numChapters,
+                        unit: 'ch',
+                        genres: e.manga.genres,
+                        isAiring: false,
+                        broadcastDay: null,
+                        broadcastTime: null,
+                        airedFrom: null,
+                        compact: filter.compactRows,
+                        stepping: _steppingIds.contains((
+                          ListKind.manga,
+                          e.manga.id,
+                        )),
+                        onTap: () => context.push('/detail/manga/${e.manga.id}'),
+                        onEdit: () => showEditEntrySheet(
+                          context,
+                          ref,
+                          kind: ListKind.manga,
+                          id: e.manga.id,
+                          title: e.manga.title,
+                          status: e.listStatus,
+                          total: e.manga.numChapters,
+                        ),
+                        onStep: (delta) => _stepManga(e, delta),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         );
       },
       loading: () => ListView.separated(
@@ -898,12 +960,13 @@ class _StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final (label, color) = switch (status) {
-      'watching' || 'reading' => ('CW', statusColorFor(brightness, status)),
+      'watching' => ('CW', statusColorFor(brightness, status)),
+      'reading' => ('CR', statusColorFor(brightness, status)),
       'completed' => ('C', statusColorFor(brightness, status)),
       'on_hold' => ('OH', statusColorFor(brightness, status)),
       'dropped' => ('D', statusColorFor(brightness, status)),
-      'plan_to_watch' || 'plan_to_read' =>
-        ('PTW', statusColorFor(brightness, status)),
+      'plan_to_watch' => ('PTW', statusColorFor(brightness, status)),
+      'plan_to_read' => ('PTR', statusColorFor(brightness, status)),
       _ => ('?', statusColorFor(brightness, status)),
     };
     return Container(
@@ -1312,7 +1375,9 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                   Row(
                     children: [
                       Text(
-                        '$progressNoun Seen',
+                        isAnime
+                            ? '$progressNoun Watched'
+                            : '$progressNoun Read',
                         style: theme.textTheme.labelLarge,
                       ),
                       const Spacer(),
@@ -1378,7 +1443,7 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '$rewatchNoun ing',
+                                  isAnime ? 'Rewatching' : 'Rereading',
                                   style: theme.textTheme.labelLarge,
                                 ),
                                 const SizedBox(height: 4),
@@ -1395,7 +1460,9 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Times $rewatchNoun ed',
+                                  isAnime
+                                      ? 'Times Rewatched'
+                                      : 'Times Reread',
                                   style: theme.textTheme.labelLarge,
                                 ),
                                 const SizedBox(height: 4),

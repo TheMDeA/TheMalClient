@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -62,9 +63,19 @@ class AuthController extends AsyncNotifier<AuthState> {
       try {
         final user = await ref.read(mediaRepositoryProvider).myUser();
         return AuthState(AuthStatus.authenticated, user);
+      } on DioException catch (e) {
+        final code = e.response?.statusCode;
+        if (code == 401 || code == 403) {
+          // Tokens invalid and refresh failed -> fall through to logged out.
+          await repo.logout();
+        } else {
+          // Transient offline/network/5xx error: keep the session alive
+          // instead of wiping stored OAuth tokens.
+          return const AuthState(AuthStatus.authenticated);
+        }
       } catch (_) {
-        // Tokens invalid and refresh failed -> fall through to logged out.
-        await repo.logout();
+        // Unknown non-auth error (e.g., offline socket exception): keep tokens.
+        return const AuthState(AuthStatus.authenticated);
       }
     }
     return const AuthState(AuthStatus.loggedOut);
@@ -108,6 +119,7 @@ class AuthController extends AsyncNotifier<AuthState> {
   void _invalidateRepos() {
     ref.invalidate(mediaRepositoryProvider);
     ref.invalidate(listRepositoryProvider);
+    ref.invalidate(tenraiRepositoryProvider);
     ref.invalidate(myAnimeListProvider);
     ref.invalidate(myMangaListProvider);
   }
@@ -136,9 +148,10 @@ final listRepositoryProvider = Provider<ListRepository>((ref) {
   return ListRepository(ref.watch(malApiClientProvider), demo: demo);
 });
 
-final tenraiRepositoryProvider = Provider<TenraiRepository>(
-  (_) => TenraiRepository(),
-);
+final tenraiRepositoryProvider = Provider<TenraiRepository>((ref) {
+  final demo = ref.watch(sharedPrefsProvider).getBool('demo_mode') ?? false;
+  return TenraiRepository(demo: demo);
+});
 
 // ---------- theme ----------
 

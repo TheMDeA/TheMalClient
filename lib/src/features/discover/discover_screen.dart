@@ -246,40 +246,53 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
   Widget _mangaGrid(AsyncValue<List<MangaSummary>> value,
       FutureProvider<List<MangaSummary>> provider) {
     return value.when(
-      data: (items) => RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(provider);
-          try {
-            await ref.read(provider.future);
-          } catch (_) {}
-        },
-        child: _posterGrid(
-          items
-              .map(
-                (m) => PosterCard(
-                  imageUrl: m.imageUrl,
-                  title: m.title,
-                  mean: m.mean,
-                  members: m.numListUsers,
-                  rank: m.rank,
-                  width: double.infinity,
-                  onTap: () => context.push('/detail/manga/${m.id}'),
-                ),
-              )
-              .toList(),
-        ),
-      ),
+      data: (items) {
+        final filtered = _genre == null
+            ? items
+            : items.where((m) => m.genres.contains(_genre)).toList();
+        return RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(provider);
+            try {
+              await ref.read(provider.future);
+            } catch (_) {}
+          },
+          child: _posterGrid(
+            filtered
+                .map(
+                  (m) => PosterCard(
+                    imageUrl: m.imageUrl,
+                    title: m.title,
+                    mean: m.mean,
+                    members: m.numListUsers,
+                    rank: m.rank,
+                    width: double.infinity,
+                    onTap: () => context.push('/detail/manga/${m.id}'),
+                  ),
+                )
+                .toList(),
+          ),
+        );
+      },
       loading: () => const SkeletonPosterGrid(),
       error: (e, _) => AsyncSection.error(
         error: e,
-        onRetry: () => ref.invalidate(topMangaProvider),
+        onRetry: () => ref.invalidate(provider),
       ),
     );
   }
 
   Widget _posterGrid(List<PosterCard> cards) {
     if (cards.isEmpty) {
-      return const Center(child: Text('Nothing here yet.'));
+      return const CustomScrollView(
+        physics: AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(child: Text('Nothing here yet.')),
+          ),
+        ],
+      );
     }
     return GridView.builder(
       padding: const EdgeInsets.all(16),

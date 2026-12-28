@@ -1,12 +1,14 @@
-# MyAL v1.3.1
-- Security: moved MAL OAuth client credentials out of source control to build-time `--dart-define` secrets and added OAuth2 `state` CSRF verification
-- Fixed `Discover` screen crash caused by using `SingleTickerProviderStateMixin` with two `TabController`s, fixed deep links on revisit (`?tab=...`, `?focusSearch=true`), and fixed the Seasonal tab retry button
-- Fixed poster dominant-color tint extraction on detail pages so the banner glow works reliably
-- Fixed My List truncation at 200 entries by paginating MAL anime and manga lists
-- Fixed My List editor: fixed controller leak, made the final episode/chapter pill reachable, fixed missing parenthesis on rows, hid Remove on new entries, added delete confirmation + save/delete loading guards, and refreshed detail pages after save/delete
-- Fixed My List stepper race conditions, anime/manga ID collisions, negative progress clamping, and per-entry rollback on failure
-- Fixed concurrent OAuth token refresh races, OAuth cancellation SnackBar crash, and `AuthController` self-invalidation
-- Fixed in-app updater: resumable `.apk.part` downloads now work, truncated downloads are rejected, download URLs are restricted to HTTPS GitHub hosts, and filenames are sanitized
-- Fixed JST-to-local weekday rollover on Airing Schedule and Detail More Info, and guarded short date strings against crashes
-- Fixed Home screen: made news cards tappable, fixed Suggested Anime retry, and awaited pull-to-refresh
-- Fixed Setup font picker bottom sheet state handling and removed dead `jikan_repository.dart`
+# MyAL v1.3.2
+- Reliability: opening the app offline no longer logs you out or wipes stored OAuth tokens
+- Fixed Tenrai reviews/news falling back to demo data on network errors in production, deduplicated news, and batched news fetches
+- Android security & stability: disabled `android:allowBackup` to prevent Keystore crashes after reinstall, narrowed `FileProvider` to `cache/updates/`, and hardened APK path validation
+- Fixed Detail screen: finale countdown no longer shows a next air time, Related tab now shows both Related and Recommendations, Reviews support "Read more" + cached avatars + Retry, and `numScoringUsers` is preserved
+- Fixed Person Detail screen: removed duplicate Hero tags and made bio truncation emoji/surrogate-safe
+- Fixed My List: tab-scoped filter badge and Reset, missing values sort to the end, pull-to-refresh awaits completion and works on empty states, keyboard dismisses on scroll, manga badges show `CR`/`PTR`, and fixed editor labels
+- Fixed Airing Schedule off-by-one episode numbers on airing days and empty-state pull-to-refresh
+- Fixed Discover genre filtering on Top Manga and empty-state pull-to-refresh
+- Fixed History DST day-grouping bug, `"1 hour ago"` grammar, and pull-to-refresh
+- Fixed News pull-to-refresh and article link error handling
+- Fixed Profile & Welcome avatars, added logout confirmation + Retry on Profile, and made Welcome scrollable
+- Fixed About version flicker and UpdateSheet inline error display + mid-download dismissal guard
+- Fixed GoRouter disposal and rejected invalid `<= 0` deep-link IDs

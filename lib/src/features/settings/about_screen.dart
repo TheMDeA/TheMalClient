@@ -12,6 +12,7 @@ class AboutScreen extends StatefulWidget {
 }
 
 class _AboutScreenState extends State<AboutScreen> {
+  late final Future<String> _versionFuture = installedVersion();
   bool _checking = false;
   bool _autoCheck = true;
 
@@ -95,9 +96,9 @@ class _AboutScreenState extends State<AboutScreen> {
                   ),
                 ),
                 FutureBuilder<String>(
-                  future: installedVersion(),
+                  future: _versionFuture,
                   builder: (context, snap) => Text(
-                    'Version ${snap.data ?? '1.2.3'} · Flutter rewrite',
+                    'Version ${snap.data ?? '…'} · Flutter rewrite',
                     style: textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

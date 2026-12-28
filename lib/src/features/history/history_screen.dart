@@ -68,13 +68,32 @@ class _HistoryTab extends ConsumerWidget {
     return value.when(
       data: (items) {
         final shown = _buildItems(items);
-        if (shown.isEmpty) {
-          return const Center(child: Text('No history yet.'));
-        }
-        final groups = _groupItems(shown);
+        final groups = shown.isEmpty ? const <_Group>[] : _groupItems(shown);
         return RefreshIndicator(
-          onRefresh: () async => invalidateMyLists(ref),
-          child: ListView.builder(
+          onRefresh: () async {
+            if (kind == ListKind.anime) {
+              ref.invalidate(myAnimeListProvider);
+              try {
+                await ref.read(myAnimeListProvider.future);
+              } catch (_) {}
+            } else {
+              ref.invalidate(myMangaListProvider);
+              try {
+                await ref.read(myMangaListProvider.future);
+              } catch (_) {}
+            }
+          },
+          child: shown.isEmpty
+              ? const CustomScrollView(
+                  physics: AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: Text('No history yet.')),
+                    ),
+                  ],
+                )
+              : ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             itemCount: groups.fold<int>(
                 0, (sum, g) => sum + 1 + g.items.length),
@@ -166,7 +185,7 @@ class _HistoryTab extends ConsumerWidget {
 
   List<_Group> _groupItems(List<_HistoryItem> items) {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final todayUtc = DateTime.utc(now.year, now.month, now.day);
     final groups = <String, List<_HistoryItem>>{};
     final order = <String>[];
 
@@ -176,8 +195,8 @@ class _HistoryTab extends ConsumerWidget {
       if (dt == null) {
         header = 'Earlier';
       } else {
-        final day = DateTime(dt.year, dt.month, dt.day);
-        final diff = today.difference(day).inDays;
+        final dayUtc = DateTime.utc(dt.year, dt.month, dt.day);
+        final diff = todayUtc.difference(dayUtc).inDays;
         if (diff <= 0) {
           header = 'Today';
         } else if (diff == 1) {
@@ -286,7 +305,9 @@ class _HistoryRow extends StatelessWidget {
     final diff = DateTime.now().difference(dt);
     if (diff.inMinutes < 1) return 'Just now';
     if (diff.inHours < 1) return '${diff.inMinutes} min ago';
-    if (diff.inHours < 24) return '${diff.inHours} hours ago';
+    if (diff.inHours < 24) {
+      return diff.inHours == 1 ? '1 hour ago' : '${diff.inHours} hours ago';
+    }
     if (diff.inDays < 7) {
       return diff.inDays == 1 ? 'Yesterday' : '${diff.inDays} days ago';
     }

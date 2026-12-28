@@ -2,5 +2,5 @@
 <!-- Shared paths for the in-app updater's FileProvider: the downloaded APK
      lives in the app cache directory. -->
 <paths>
-    <cache-path name="updates" path="." />
+    <cache-path name="updates" path="updates/" />
 </paths>

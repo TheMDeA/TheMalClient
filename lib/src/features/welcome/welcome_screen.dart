@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -25,58 +26,78 @@ class WelcomeScreen extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final pictureUrl = user?.pictureUrl;
-    final initial = (user?.name.isNotEmpty ?? false)
-        ? user!.name.characters.first.toUpperCase()
-        : '?';
+    final hasPic = pictureUrl != null && pictureUrl.isNotEmpty;
+    final name = user?.name ?? '';
+    final initial = name.isNotEmpty ? name.characters.first.toUpperCase() : '?';
+
+    Widget avatarFallback() => CircleAvatar(
+          radius: 72,
+          backgroundColor: scheme.primaryContainer,
+          child: Text(
+            initial,
+            style: TextStyle(
+              fontSize: 56,
+              fontWeight: FontWeight.bold,
+              color: scheme.onPrimaryContainer,
+            ),
+          ),
+        );
 
     return Scaffold(
       body: SafeArea(
-        child: Column(
-            children: [
-              const Spacer(flex: 2),
-              CircleAvatar(
-                radius: 72,
-                backgroundColor: scheme.primaryContainer,
-                backgroundImage:
-                    pictureUrl != null ? NetworkImage(pictureUrl) : null,
-                child: pictureUrl == null
-                    ? Text(
-                        initial,
-                        style: TextStyle(
-                          fontSize: 56,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Logged in as ${user?.name ?? ''}',
-                style: textTheme.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              const Spacer(flex: 3),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
                   children: [
-                    TextButton(
-                      onPressed: () => _previous(ref),
-                      child: const Text('Previous'),
+                    const Spacer(flex: 2),
+                    hasPic
+                        ? ClipOval(
+                            child: CachedNetworkImage(
+                              imageUrl: pictureUrl,
+                              width: 144,
+                              height: 144,
+                              fit: BoxFit.cover,
+                              placeholder: (_, _) => avatarFallback(),
+                              errorWidget: (_, _, _) => avatarFallback(),
+                            ),
+                          )
+                        : avatarFallback(),
+                    const SizedBox(height: 24),
+                    Text(
+                      name.isNotEmpty ? 'Logged in as $name' : 'Logged in',
+                      style: textTheme.titleLarge,
+                      textAlign: TextAlign.center,
                     ),
-                    TextButton(
-                      onPressed: () => _next(context),
-                      child: const Text('Next'),
+                    const Spacer(flex: 3),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 16,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton(
+                            onPressed: () => _previous(ref),
+                            child: const Text('Switch account'),
+                          ),
+                          TextButton(
+                            onPressed: () => _next(context),
+                            child: const Text('Next'),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
+      ),
     );
   }
 }

@@ -894,14 +894,16 @@ class _CountdownChipState extends State<_CountdownChip> {
       }
     }
 
+    if (aired != null && next == null) {
+      return 'Ep $aired aired';
+    }
+
     final airTime = _shortAirLabel(d); // "Fri 22:00", local time
     String epPart;
     if (aired != null && next != null) {
       epPart = 'Ep $aired aired • Ep $next';
     } else if (next != null) {
       epPart = 'Ep $next';
-    } else if (aired != null) {
-      epPart = 'Ep $aired aired';
     } else {
       epPart = '';
     }
@@ -1623,66 +1625,98 @@ class _RelatedTab extends StatelessWidget {
 
   const _RelatedTab({required this.detail});
 
-  @override
-  Widget build(BuildContext context) {
-    // Related entries carry a relation label; recommendations don't.
-    final List<RelatedTitle> items;
-    if (detail.related.isNotEmpty) {
-      items = detail.related;
-    } else {
-      items = detail.recommendations;
-    }
-    if (items.isEmpty) {
-      return const Center(child: Text('No related titles.'));
-    }
-    return GridView.builder(
-      padding: const EdgeInsets.all(16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        childAspectRatio: 0.62,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 16,
-      ),
-      itemCount: items.length,
-      itemBuilder: (_, i) {
-        final a = items[i];
-        final label = a.label;
-        return Stack(
-          children: [
-            PosterCard(
-              imageUrl: a.imageUrl,
-              title: a.title,
-              mean: a.mean,
-              width: double.infinity,
-              onTap: () => context.push(
-                  '/detail/${a.kind == ListKind.anime ? 'anime' : 'manga'}/${a.id}'),
-            ),
-            if (label != null)
-              Positioned(
-                top: 6,
-                left: 6,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+  Widget _buildCard(BuildContext context, RelatedTitle a) {
+    final label = a.label;
+    return Stack(
+      children: [
+        PosterCard(
+          imageUrl: a.imageUrl,
+          title: a.title,
+          mean: a.mean,
+          width: double.infinity,
+          onTap: () => context.push(
+              '/detail/${a.kind == ListKind.anime ? 'anime' : 'manga'}/${a.id}'),
+        ),
+        if (label != null)
+          Positioned(
+            top: 6,
+            left: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-          ],
-        );
-      },
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final related = detail.related;
+    final recs = detail.recommendations;
+    if (related.isEmpty && recs.isEmpty) {
+      return const Center(child: Text('No related titles.'));
+    }
+    const gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: 3,
+      childAspectRatio: 0.62,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 16,
+    );
+    final headerStyle = Theme.of(context)
+        .textTheme
+        .titleMedium
+        ?.copyWith(fontWeight: FontWeight.bold);
+    return CustomScrollView(
+      slivers: [
+        if (related.isNotEmpty) ...[
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            sliver: SliverToBoxAdapter(
+              child: Text('Related', style: headerStyle),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverGrid.builder(
+              gridDelegate: gridDelegate,
+              itemCount: related.length,
+              itemBuilder: (ctx, i) => _buildCard(ctx, related[i]),
+            ),
+          ),
+        ],
+        if (recs.isNotEmpty) ...[
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+            sliver: SliverToBoxAdapter(
+              child: Text('Recommendations', style: headerStyle),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverGrid.builder(
+              gridDelegate: gridDelegate,
+              itemCount: recs.length,
+              itemBuilder: (ctx, i) => _buildCard(ctx, recs[i]),
+            ),
+          ),
+        ],
+        const SliverToBoxAdapter(child: SizedBox(height: 88)),
+      ],
     );
   }
 }
@@ -1695,97 +1729,139 @@ class _ReviewsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final reviews =
-        ref.watch(isAnime ? _reviewsProvider(id) : mangaReviewsProvider(id));
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final provider = isAnime ? _reviewsProvider(id) : mangaReviewsProvider(id);
+    final reviews = ref.watch(provider);
     return reviews.when(
       data: (items) {
         if (items.isEmpty) return const Center(child: Text('No reviews yet.'));
         return ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (_, i) {
-            final r = items[i];
-            return Card.filled(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 16,
-                          backgroundImage: r.authorImageUrl != null
-                              ? NetworkImage(r.authorImageUrl!)
-                              : null,
-                          child: r.authorImageUrl == null
-                              ? Text(
-                                  r.author.isEmpty
-                                      ? '?'
-                                      : r.author[0].toUpperCase(),
-                                )
-                              : null,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                r.author,
-                                style: textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                r.date.length >= 10
-                                    ? r.date.substring(0, 10)
-                                    : r.date,
-                                style: textTheme.labelSmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${r.score}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: scheme.onPrimaryContainer,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      r.text,
-                      maxLines: 8,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyMedium?.copyWith(height: 1.45),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+          itemBuilder: (_, i) => _ReviewCard(review: items[i]),
         );
       },
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Could not load reviews: $e')),
+      error: (_, _) => _ErrorRetry(
+        message: 'Could not load reviews.',
+        onRetry: () => ref.invalidate(provider),
+      ),
+    );
+  }
+}
+
+class _ReviewCard extends StatefulWidget {
+  final Review review;
+
+  const _ReviewCard({required this.review});
+
+  @override
+  State<_ReviewCard> createState() => _ReviewCardState();
+}
+
+class _ReviewCardState extends State<_ReviewCard> {
+  bool _expanded = false;
+  bool _avatarFailed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.review;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final hasAvatar =
+        !_avatarFailed && r.authorImageUrl != null && r.authorImageUrl!.isNotEmpty;
+    final isLong = r.text.length > 320 || '\n'.allMatches(r.text).length >= 6;
+    return Card.filled(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 16,
+                  backgroundImage: hasAvatar
+                      ? CachedNetworkImageProvider(r.authorImageUrl!)
+                      : null,
+                  onBackgroundImageError: hasAvatar
+                      ? (_, _) {
+                          if (mounted) setState(() => _avatarFailed = true);
+                        }
+                      : null,
+                  child: !hasAvatar
+                      ? Text(
+                          r.author.isEmpty
+                              ? '?'
+                              : r.author.characters.first.toUpperCase(),
+                        )
+                      : null,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        r.author,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        r.date.length >= 10
+                            ? r.date.substring(0, 10)
+                            : r.date,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${r.score}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              r.text,
+              maxLines: _expanded ? null : 8,
+              overflow:
+                  _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: textTheme.bodyMedium?.copyWith(height: 1.45),
+            ),
+            if (isLong)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  child: Text(_expanded ? 'Show less' : 'Read more'),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

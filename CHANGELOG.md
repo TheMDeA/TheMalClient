@@ -2,6 +2,21 @@
 
 All notable changes to MALClient (Flutter rewrite) are documented here.
 
+## [1.3.2] - 2026-12-28
+- Reliability: opening the app offline no longer logs you out or wipes stored OAuth tokens (only explicit 401/403 auth failures trigger logout)
+- Fixed Tenrai repository returning fake demo reviews/news on network errors in production, deduplicated news by URL, and batched news fetches to avoid rate-limit bursts
+- Android security & stability: disabled `android:allowBackup` (prevents `flutter_secure_storage` Keystore crashes after reinstall), scoped `FileProvider` and APK downloads to `cache/updates/`, validated canonical `.apk` paths, and handled missing unknown-sources settings activity
+- Fixed `Detail` screen: stopped showing next-episode countdown after the finale has aired, showed both Related and Recommendations sections, added expandable "Read more" reviews with cached avatars + error retry, and restored `numScoringUsers`
+- Fixed `PersonDetail` screen: removed duplicate Hero tags on works grids and made "About" truncation safe for emoji/surrogate characters
+- Fixed `My List`: scoped filter badge and Reset to the active tab, sorted missing popularity/start dates to the end, awaited pull-to-refresh + made empty states refreshable, dismissed keyboard on scroll, fixed manga status badges (`CR`/`PTR`), and fixed broken editor labels (`Episodes Watched`/`Chapters Read`, `Rewatching`/`Rereading`, `Times Rewatched`/`Times Reread`)
+- Fixed `Schedule` screen: fixed off-by-one episode numbers on airing days and made empty days pull-to-refreshable
+- Fixed `Discover` screen: applied genre chips to the Top Manga tab and made empty grids pull-to-refreshable
+- Fixed `History` screen: fixed DST day-grouping bug, fixed `"1 hour ago"` grammar, awaited pull-to-refresh, and made empty state refreshable
+- Fixed `News` screen: awaited pull-to-refresh, made empty state refreshable, and added URL validation + error SnackBar
+- Fixed `Profile` & `Welcome` screens: switched avatars to cached images with error fallbacks, added logout confirmation + error retry on Profile, and made Welcome scrollable
+- Fixed `About` & `UpdateSheet`: cached installed version instead of flashing `1.2.3`, displayed update errors inline inside the sheet, and prevented dismissing mid-download
+- Fixed `GoRouter` / listenable disposal and rejected non-positive IDs (`<= 0`) in deep links
+
 ## [1.3.1] - 2026-12-28
 - Security: moved MAL OAuth client credentials out of source control to build-time `--dart-define` secrets and added OAuth2 `state` CSRF verification
 - Fixed `Discover` screen crash caused by using `SingleTickerProviderStateMixin` with two `TabController`s, fixed deep links on revisit (`?tab=...`, `?focusSearch=true`), and fixed the Seasonal tab retry button

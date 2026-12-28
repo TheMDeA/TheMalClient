@@ -1,12 +1,42 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:malclient/src/core/providers.dart';
 import 'package:malclient/src/data/models/media.dart';
+import 'package:malclient/src/widgets/section_widgets.dart';
 
 /// Profile tab: avatar header, anime/manga stats, menu to settings/logout.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _confirmLogout(
+      BuildContext context, WidgetRef ref, bool isDemo) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isDemo ? 'Exit demo mode?' : 'Log out?'),
+        content: Text(
+          isDemo
+              ? 'You will return to the login screen.'
+              : 'You will need to sign in with MyAnimeList again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(isDemo ? 'Exit' : 'Log out'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await ref.read(authControllerProvider.notifier).logout();
+    if (context.mounted) context.go('/login');
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,48 +59,46 @@ class ProfileScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                _header(context, state, scheme, textTheme),
-                const SizedBox(height: 20),
-                if (user != null) ...[
-                  _StatsCard(
-                    title: 'Anime statistics',
-                    stats: user.animeStats,
-                    unit: 'days watched',
-                  ),
-                  const SizedBox(height: 12),
-                  _StatsCard(
-                    title: 'Manga statistics',
-                    stats: user.mangaStats,
-                    unit: 'days read',
-                  ),
+                  _header(context, state, scheme, textTheme),
                   const SizedBox(height: 20),
+                  if (user != null) ...[
+                    _StatsCard(
+                      title: 'Anime statistics',
+                      stats: user.animeStats,
+                      unit: 'days watched',
+                    ),
+                    const SizedBox(height: 12),
+                    _StatsCard(
+                      title: 'Manga statistics',
+                      stats: user.mangaStats,
+                      unit: 'days read',
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                  _MenuTile(
+                    icon: Icons.settings_outlined,
+                    title: 'Settings',
+                    onTap: () => context.push('/settings'),
+                  ),
+                  _MenuTile(
+                    icon: Icons.history,
+                    title: 'History',
+                    onTap: () => context.push('/history'),
+                  ),
+                  _MenuTile(
+                    icon: Icons.logout,
+                    title: state.isDemo ? 'Exit demo mode' : 'Log out',
+                    onTap: () => _confirmLogout(context, ref, state.isDemo),
+                  ),
                 ],
-                _MenuTile(
-                  icon: Icons.settings_outlined,
-                  title: 'Settings',
-                  onTap: () => context.push('/settings'),
-                ),
-                _MenuTile(
-                  icon: Icons.history,
-                  title: 'History',
-                  onTap: () => context.push('/history'),
-                ),
-                _MenuTile(
-                  icon: Icons.logout,
-                  title: state.isDemo ? 'Exit demo mode' : 'Log out',
-                  onTap: () async {
-                    await ref
-                        .read(authControllerProvider.notifier)
-                        .logout();
-                    if (context.mounted) context.go('/login');
-                  },
-                ),
-              ],
-            ),
+              ),
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
+          error: (e, _) => AsyncSection.error(
+            error: e,
+            onRetry: () => ref.invalidate(authControllerProvider),
+          ),
         ),
       ),
     );
@@ -79,31 +107,47 @@ class ProfileScreen extends ConsumerWidget {
   Widget _header(BuildContext context, AuthState state, ColorScheme scheme,
       TextTheme textTheme) {
     final user = state.user;
-    return Row(
-      children: [
-        CircleAvatar(
+    final pictureUrl = user?.pictureUrl;
+    final hasPic = pictureUrl != null && pictureUrl.isNotEmpty;
+    final displayName = user?.name ?? (state.isDemo ? 'DemoUser' : 'Guest');
+    final initial = displayName.isNotEmpty
+        ? displayName.characters.first.toUpperCase()
+        : '?';
+
+    Widget avatarFallback() => CircleAvatar(
           radius: 36,
           backgroundColor: scheme.primaryContainer,
-          backgroundImage:
-              user?.pictureUrl != null ? NetworkImage(user!.pictureUrl!) : null,
-          child: user?.pictureUrl == null
-              ? Text(
-                  (user?.name ?? 'D')[0].toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 32,
-                    color: scheme.onPrimaryContainer,
-                    fontWeight: FontWeight.bold,
-                  ),
-                )
-              : null,
-        ),
+          child: Text(
+            initial,
+            style: TextStyle(
+              fontSize: 32,
+              color: scheme.onPrimaryContainer,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        );
+
+    return Row(
+      children: [
+        hasPic
+            ? ClipOval(
+                child: CachedNetworkImage(
+                  imageUrl: pictureUrl,
+                  width: 72,
+                  height: 72,
+                  fit: BoxFit.cover,
+                  placeholder: (_, _) => avatarFallback(),
+                  errorWidget: (_, _, _) => avatarFallback(),
+                ),
+              )
+            : avatarFallback(),
         const SizedBox(width: 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                user?.name ?? (state.isDemo ? 'DemoUser' : 'Guest'),
+                displayName,
                 style: textTheme.headlineSmall
                     ?.copyWith(fontWeight: FontWeight.bold),
               ),

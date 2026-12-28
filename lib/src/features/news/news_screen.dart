@@ -17,17 +17,29 @@ class NewsScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('News')),
       body: news.when(
         data: (items) {
-          if (items.isEmpty) {
-            return const Center(child: Text('No news found.'));
-          }
           return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(newsProvider),
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (_, i) => _NewsCard(item: items[i]),
-            ),
+            onRefresh: () async {
+              ref.invalidate(newsProvider);
+              try {
+                await ref.read(newsProvider.future);
+              } catch (_) {}
+            },
+            child: items.isEmpty
+                ? const CustomScrollView(
+                    physics: AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: Text('No news found.')),
+                      ),
+                    ],
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (_, i) => _NewsCard(item: items[i]),
+                  ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -54,7 +66,7 @@ class _NewsCard extends StatelessWidget {
     return Card.filled(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => _openArticle(item.url),
+        onTap: () => _openArticle(context, item.url),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -134,9 +146,24 @@ class _NewsCard extends StatelessWidget {
     );
   }
 
-  Future<void> _openArticle(String url) async {
+  Future<void> _openArticle(BuildContext context, String url) async {
     final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return;
+    }
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+      if (!ok && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open article link.')),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open article link.')),
+        );
+      }
+    }
   }
 }

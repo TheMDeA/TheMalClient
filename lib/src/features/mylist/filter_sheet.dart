@@ -94,7 +94,9 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                     TextButton(
                       onPressed: () {
                         setState(() {
-                          _draft = const ListFilterState();
+                          _draft = _draft.resetFor(
+                            isAnime: widget.kind == ListKind.anime,
+                          );
                         });
                       },
                       child: const Text('Reset'),

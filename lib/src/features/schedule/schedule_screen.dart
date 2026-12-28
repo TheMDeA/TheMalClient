@@ -120,14 +120,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   final dayItems = items
                       .where((a) => _localBroadcastDay(a) == _day)
                       .toList();
-                  if (dayItems.isEmpty) {
-                    return Center(
-                      child: Text(
-                        'Nothing scheduled for ${_shortDay(_day)}.',
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                    );
-                  }
                   return RefreshIndicator(
                     onRefresh: () async {
                       ref.invalidate(seasonalAnimeProvider);
@@ -135,13 +127,30 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                         await ref.read(seasonalAnimeProvider.future);
                       } catch (_) {}
                     },
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                      itemCount: dayItems.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (_, i) =>
-                          _ScheduleCard(anime: dayItems[i]),
-                    ),
+                    child: dayItems.isEmpty
+                        ? CustomScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            slivers: [
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: Center(
+                                  child: Text(
+                                    'Nothing scheduled for ${_shortDay(_day)}.',
+                                    style:
+                                        Theme.of(context).textTheme.bodyLarge,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            itemCount: dayItems.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (_, i) =>
+                                _ScheduleCard(anime: dayItems[i]),
+                          ),
                   );
                 },
                 loading: () =>
@@ -191,7 +200,7 @@ class _ScheduleCard extends StatelessWidget {
     final targetWeekday = _weekdays.indexOf(anime.broadcastDay!) + 1; // Mon=1
     if (targetWeekday < 1) return null;
     final parts = (anime.broadcastTime ?? '00:00').split(':');
-    final h = (int.tryParse(parts[0]) ?? 0) % 24;
+    final h = int.tryParse(parts[0]) ?? 0;
     final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
 
     // Work in JST, then convert to local.
@@ -213,14 +222,19 @@ class _ScheduleCard extends StatelessWidget {
     final start = anime.airedFrom;
     if (start == null || start.length < 10) return null;
     try {
-      final startDate = DateTime.parse(start.substring(0, 10));
-      final now = DateTime.now();
-      // aired = weeks since start + 1, so next = weeks + 2
-      var next = now.isBefore(startDate)
+      final d = DateTime.parse(start.substring(0, 10));
+      final parts = (anime.broadcastTime ?? '00:00').split(':');
+      final h = int.tryParse(parts[0]) ?? 0;
+      final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+      final premiereUtc = DateTime.utc(d.year, d.month, d.day, h, m)
+          .subtract(const Duration(hours: 9));
+      final nowUtc = DateTime.now().toUtc();
+      // Before premiere airs, next episode is 1; otherwise aired = elapsed weeks + 1.
+      final next = nowUtc.isBefore(premiereUtc)
           ? 1
-          : now.difference(startDate).inDays ~/ 7 + 2;
+          : nowUtc.difference(premiereUtc).inDays ~/ 7 + 2;
       final total = anime.numEpisodes;
-      if (total != null && next > total) return null;
+      if (total != null && total > 0 && next > total) return null;
       return next > 0 ? next : null;
     } catch (_) {
       return null;

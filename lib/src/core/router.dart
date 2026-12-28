@@ -62,18 +62,18 @@ CustomTransitionPage<T> _fadeSlidePage<T>(
 }
 
 /// Guards numeric `:id` path parameters: a malformed deep link (e.g.
-/// `/detail/anime/abc`) redirects home instead of throwing FormatException
-/// in the page builder.
+/// `/detail/anime/abc` or `/detail/anime/0`) redirects home instead of
+/// throwing FormatException in the page builder.
 String? _redirectBadId(BuildContext context, GoRouterState state) {
-  return int.tryParse(state.pathParameters['id'] ?? '') == null
-      ? '/home'
-      : null;
+  final id = int.tryParse(state.pathParameters['id'] ?? '');
+  return (id == null || id <= 0) ? '/home' : null;
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
+  final listenable = _AuthRefreshListenable(ref);
+  final router = GoRouter(
     initialLocation: '/login',
-    refreshListenable: _AuthRefreshListenable(ref),
+    refreshListenable: listenable,
     redirect: (context, state) {
       // The OAuth redirect (malclient://oauth?code=...) is captured and
       // completed by the app_links listener in main.dart. Stop go_router
@@ -91,7 +91,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loc = state.matchedLocation;
       final onLogin = loc == '/login';
       final onWelcome = loc == '/welcome';
-      final onSetup = loc == '/setup';
 
       if (!loggedIn && !onLogin) return '/login';
       // Fresh OAuth login lands on the welcome confirmation once, then the
@@ -99,11 +98,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (loggedIn && onLogin) {
         return (auth?.freshLogin ?? false) ? '/welcome' : '/home';
       }
-      if (onWelcome && (!loggedIn || !(auth?.freshLogin ?? false))) {
+      if (onWelcome && !(auth?.freshLogin ?? false)) {
         return '/home';
       }
-      // Setup is part of onboarding (freshLogin) or reachable from Settings.
-      if (onSetup && !loggedIn) return '/login';
       return null;
     },
     routes: [
@@ -242,4 +239,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(() {
+    router.dispose();
+    listenable.dispose();
+  });
+  return router;
 });

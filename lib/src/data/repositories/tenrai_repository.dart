@@ -10,13 +10,17 @@ import 'package:malclient/src/data/models/media.dart';
 /// Works in demo mode too (falls back to bundled data when the network
 /// call fails).
 class TenraiRepository {
+  final bool demo;
+
+  TenraiRepository({this.demo = false});
+
   final Dio _dio = Dio(BaseOptions(
     baseUrl: tenraiApiBase,
     connectTimeout: const Duration(seconds: 15),
     // Tenrai serves cached data quickly.
     receiveTimeout: const Duration(seconds: 30),
     headers: {
-      'User-Agent': 'MALClient/1.2.3 (https://github.com/TheMDeA/TheMalClient)',
+      'User-Agent': 'MALClient/1.3.1 (https://github.com/TheMDeA/TheMalClient)',
     },
   ));
 
@@ -53,13 +57,14 @@ class TenraiRepository {
         queryParameters: {'limit': limit, 'preliminary': false},
       );
       final data = (res.data as Map<String, dynamic>)['data'];
-      if (data is! List) return DemoData.reviews;
+      if (data is! List) return demo ? DemoData.reviews : const [];
       return [
         for (final e in data)
           if (e is Map<String, dynamic>) Review.fromJikan(e)
       ];
     } catch (_) {
-      return DemoData.reviews;
+      if (demo) return DemoData.reviews;
+      rethrow;
     }
   }
 
@@ -170,13 +175,14 @@ class TenraiRepository {
         queryParameters: {'limit': limit, 'preliminary': false},
       );
       final data = (res.data as Map<String, dynamic>)['data'];
-      if (data is! List) return DemoData.reviews;
+      if (data is! List) return demo ? DemoData.reviews : const [];
       return [
         for (final e in data)
           if (e is Map<String, dynamic>) Review.fromJikan(e)
       ];
     } catch (_) {
-      return DemoData.reviews;
+      if (demo) return DemoData.reviews;
+      rethrow;
     }
   }
 
@@ -284,13 +290,17 @@ class TenraiRepository {
     final results = await Future.wait([
       for (final id in ids) animeNews(id, limit: 2),
     ]);
-    final all = results.expand((e) => e).toList();
-    if (all.isEmpty) return DemoData.news;
+    final seen = <String>{};
+    final all = <NewsItem>[
+      for (final item in results.expand((e) => e))
+        if (item.url.isEmpty || seen.add(item.url)) item,
+    ];
+    if (all.isEmpty) return demo ? DemoData.news : const [];
     return all.take(10).toList();
   }
 
   /// Full news feed for the News screen: pulls news for a wider set of
-  /// popular anime and merges them newest-first.
+  /// popular anime in small batches and merges them newest-first.
   Future<List<NewsItem>> allNews() async {
     const ids = [
       52991, // Frieren
@@ -306,11 +316,18 @@ class TenraiRepository {
       32281, // Your Name
       28977, // Gintama°
     ];
-    final results = await Future.wait([
-      for (final id in ids) animeNews(id, limit: 3),
-    ]);
-    final all = results.expand((e) => e).toList();
-    if (all.isEmpty) return DemoData.news;
+    final seen = <String>{};
+    final all = <NewsItem>[];
+    for (var i = 0; i < ids.length; i += 4) {
+      final batch = ids.sublist(i, (i + 4).clamp(0, ids.length));
+      final results = await Future.wait([
+        for (final id in batch) animeNews(id, limit: 3),
+      ]);
+      for (final item in results.expand((e) => e)) {
+        if (item.url.isEmpty || seen.add(item.url)) all.add(item);
+      }
+    }
+    if (all.isEmpty) return demo ? DemoData.news : const [];
     // ISO dates: string comparison == chronological order.
     all.sort((a, b) => b.date.compareTo(a.date));
     return all;

@@ -1,5 +1,6 @@
 package com.dmda.malclient
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -27,20 +28,33 @@ class MainActivity : FlutterActivity() {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                         !packageManager.canRequestPackageInstalls()
                     ) {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:$packageName")
+                        try {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")
+                                )
                             )
-                        )
+                        } catch (_: ActivityNotFoundException) {
+                            // Some ROMs omit this settings activity; Dart still surfaces the error.
+                        }
                         result.error("UNKNOWN_SOURCES", "Unknown sources not allowed", null)
                         return@setMethodCallHandler
                     }
                     try {
+                        val updatesDir = File(cacheDir, "updates").canonicalFile
+                        val apkFile = File(path).canonicalFile
+                        if (!apkFile.path.startsWith(updatesDir.path + File.separator) ||
+                            !apkFile.isFile ||
+                            !apkFile.name.endsWith(".apk")
+                        ) {
+                            result.error("ARG", "Invalid APK path", null)
+                            return@setMethodCallHandler
+                        }
                         val uri: Uri = FileProvider.getUriForFile(
                             this,
                             "${applicationContext.packageName}.fileprovider",
-                            File(path)
+                            apkFile
                         )
                         val intent = Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(uri, "application/vnd.android.package-archive")

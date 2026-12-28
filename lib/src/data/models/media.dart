@@ -467,6 +467,7 @@ class AnimeDetail extends AnimeSummary {
       broadcastTime: base.broadcastDay != null ? base.broadcastTime : null,
       studio: base.studio,
       numListUsers: base.numListUsers,
+      numScoringUsers: base.numScoringUsers,
       rating: _str(json, 'rating'),
       airedFrom: base.airedFrom,
       airedTo: base.airedTo,

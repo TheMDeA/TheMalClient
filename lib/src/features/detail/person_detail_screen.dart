@@ -110,7 +110,6 @@ class _CharacterBody extends StatelessWidget {
                             child: PosterImage(
                               url: a.imageUrl,
                               title: a.title,
-                              heroTag: 'poster-anime-${a.malId}',
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
@@ -271,7 +270,6 @@ class _StaffBody extends StatelessWidget {
                             child: PosterImage(
                               url: a.imageUrl,
                               title: a.title,
-                              heroTag: 'poster-anime-${a.malId}',
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
@@ -423,14 +421,15 @@ class _AboutTextState extends State<_AboutText> {
   @override
   Widget build(BuildContext context) {
     final text = widget.text.trim();
-    if (text.length <= 400) {
+    final chars = text.characters;
+    if (chars.length <= 400) {
       return SelectableText(text);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SelectableText(
-          _expanded ? text : '${text.substring(0, 400)}…',
+          _expanded ? text : '${chars.take(400)}…',
         ),
         TextButton(
           onPressed: () => setState(() => _expanded = !_expanded),

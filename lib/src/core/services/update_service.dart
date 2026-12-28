@@ -120,7 +120,11 @@ Future<File> _apkFile(String version) async {
     throw ArgumentError.value(version, 'version', 'Invalid release version');
   }
   final dir = await getTemporaryDirectory();
-  return File('${dir.path}/malclient-$safeVersion.apk');
+  final updatesDir = Directory('${dir.path}/updates');
+  if (!await updatesDir.exists()) {
+    await updatesDir.create(recursive: true);
+  }
+  return File('${updatesDir.path}/malclient-$safeVersion.apk');
 }
 
 /// True when a complete APK for [version] is already in the cache —

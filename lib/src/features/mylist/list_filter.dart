@@ -98,6 +98,27 @@ class ListFilterState {
       mangaTypes.isNotEmpty ||
       mangaStatuses.isNotEmpty;
 
+  bool hasActiveFiltersFor({required bool isAnime}) =>
+      genresInclude.isNotEmpty ||
+      genresExclude.isNotEmpty ||
+      (isAnime
+          ? (animeTypes.isNotEmpty ||
+              animeStatuses.isNotEmpty ||
+              ratings.isNotEmpty)
+          : (mangaTypes.isNotEmpty || mangaStatuses.isNotEmpty));
+
+  ListFilterState resetFor({required bool isAnime}) => copyWith(
+        sortBy: 'updated_at',
+        sortDesc: true,
+        genresInclude: const {},
+        genresExclude: const {},
+        animeTypes: isAnime ? const {} : animeTypes,
+        animeStatuses: isAnime ? const {} : animeStatuses,
+        ratings: isAnime ? const {} : ratings,
+        mangaTypes: isAnime ? mangaTypes : const {},
+        mangaStatuses: isAnime ? mangaStatuses : const {},
+      );
+
   bool get isDefaultSort => sortBy == 'updated_at' && sortDesc;
 
   ListFilterState copyWith({

@@ -48,9 +48,13 @@ class _UpdateSheetState extends State<_UpdateSheet> {
       final cached = await isApkCached(widget.info.version);
       if (!mounted) return;
       if (cached) {
-        setState(() => _phase = _Phase.installing);
+        setState(() {
+          _error = null;
+          _phase = _Phase.installing;
+        });
       } else {
         setState(() {
+          _error = null;
           _phase = _Phase.downloading;
           _progress = 0;
         });
@@ -73,12 +77,14 @@ class _UpdateSheetState extends State<_UpdateSheet> {
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _phase = _Phase.idle);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Update failed: ${_friendlyError(e)}')),
-      );
+      setState(() {
+        _phase = _Phase.idle;
+        _error = 'Update failed: ${_friendlyError(e)}';
+      });
     }
   }
+
+  String? _error;
 
   String _friendlyError(Object e) {
     final msg = e.toString();
@@ -91,68 +97,91 @@ class _UpdateSheetState extends State<_UpdateSheet> {
     final info = widget.info;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final busy = _phase != _Phase.idle;
     final downloading = _phase == _Phase.downloading;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 8),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: scheme.outlineVariant,
-              borderRadius: BorderRadius.circular(2),
+    return PopScope(
+      canPop: !busy,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: scheme.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: Row(
-              children: [
-                Text(
-                  'Update available',
-                  style: textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Row(
+                children: [
+                  Text(
+                    'Update available',
+                    style: textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            await dismissUpdateVersion(info.version);
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
+                    child: const Text('Dismiss'),
+                  ),
+                ],
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: scheme.errorContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onErrorContainer,
+                    ),
                   ),
                 ),
-                const Spacer(),
-                TextButton(
-                  onPressed: () async {
-                    await dismissUpdateVersion(info.version);
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
-                  child: const Text('Dismiss'),
-                ),
-              ],
-            ),
-          ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              children: [
-                Row(
-                  children: [
-                    _versionChip(
-                        context, _currentVersion ?? '…', false),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8),
-                      child: Icon(Icons.arrow_forward,
-                          size: 18,
-                          color: scheme.onSurfaceVariant),
-                    ),
-                    _versionChip(context, info.version, true),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  "What's new",
-                  style: textTheme.titleSmall?.copyWith(
+              ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                children: [
+                  Row(
+                    children: [
+                      _versionChip(
+                          context, _currentVersion ?? '…', false),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8),
+                        child: Icon(Icons.arrow_forward,
+                            size: 18,
+                            color: scheme.onSurfaceVariant),
+                      ),
+                      _versionChip(context, info.version, true),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    "What's new",
+                    style: textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: scheme.onSurfaceVariant,
                   ),
@@ -223,6 +252,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

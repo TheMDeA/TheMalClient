@@ -5,11 +5,11 @@ import 'package:malclient/src/data/models/media.dart';
 
 const _animeFields =
     'id,title,main_picture,mean,rank,popularity,num_episodes,media_type,'
-    'status,genres,synopsis,start_season,start_date,end_date,broadcast,studios,num_list_users';
+    'status,genres,synopsis,start_season,start_date,end_date,broadcast,studios,num_list_users,num_scoring_users';
 
 const _mangaFields =
     'id,title,main_picture,mean,rank,popularity,num_chapters,num_volumes,'
-    'media_type,status,genres,synopsis,num_list_users';
+    'media_type,status,genres,synopsis,num_list_users,num_scoring_users';
 
 const _animeDetailFields =
     '$_animeFields,alternative_titles,source,average_episode_duration,rating,'
