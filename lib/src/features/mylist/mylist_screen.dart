@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:malclient/src/core/providers.dart';
 import 'package:malclient/src/core/theme/app_theme.dart';
+import 'package:malclient/src/core/utils/airing_countdown.dart';
 import 'package:malclient/src/data/models/media.dart';
 import 'package:malclient/src/features/mylist/filter_sheet.dart';
 import 'package:malclient/src/features/mylist/list_filter.dart';
@@ -32,6 +33,7 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
   /// Single screen-level ticker keeping airing countdowns fresh (rows no
   /// longer run their own per-second timers).
   Timer? _ticker;
+  bool _tickersEnabled = true;
 
   /// Entry ids with a stepper update in flight (steppers disabled meanwhile).
   final _steppingIds = <(ListKind, int)>{};
@@ -45,9 +47,15 @@ class _MyListScreenState extends ConsumerState<MyListScreen> {
         ? ListKind.manga
         : ListKind.anime;
     _status = _defaultStatus(_kind, defaults);
-    _ticker = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted && TickerMode.valuesOf(context).enabled) setState(() {});
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _tickersEnabled) setState(() {});
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickersEnabled = TickerMode.valuesOf(context).enabled;
   }
 
   /// Resolves the status chip for [kind]: the configured default tab,
@@ -905,79 +913,25 @@ class _ListRow extends StatelessWidget {
     return parts.join(' · ');
   }
 
-  /// "Ep 3 · 3d 3h 39m 56s"
+  /// "Ep 4 · 3d 3h 39m"
   String _airingLine() {
-    final ep = _currentEpisode();
-    final countdown = _countdown();
+    final est = AiringCountdown.estimate(
+      broadcastDay: broadcastDay,
+      broadcastTime: broadcastTime,
+      airedFrom: airedFrom,
+      totalEpisodes: total,
+    );
+    if (est.finaleAired && est.airedEpisodes != null) {
+      return 'Ep ${est.airedEpisodes} aired';
+    }
+    final remaining = est.remainingFrom(DateTime.now());
+    final countdown =
+        remaining != null ? AiringCountdown.formatDuration(remaining) : null;
+    final ep = est.nextEpisode;
     if (ep != null && countdown != null) return 'Ep $ep · $countdown';
     if (countdown != null) return countdown;
     return 'Currently airing';
   }
-
-  int? _currentEpisode() {
-    final start = airedFrom;
-    if (start == null || start.length < 10) return null;
-    try {
-      final startDate = DateTime.parse(start.substring(0, 10));
-      final now = DateTime.now();
-      if (now.isBefore(startDate)) return null;
-      final weeks = now.difference(startDate).inDays ~/ 7;
-      var ep = weeks + 1;
-      final t = total;
-      if (t != null && t > 0 && ep > t) ep = t;
-      return ep > 0 ? ep : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  String? _countdown() {
-    final next = _nextAirDate();
-    if (next == null) return null;
-    final diff = next.difference(DateTime.now());
-    if (diff.isNegative) return null;
-    final d = diff.inDays;
-    final h = diff.inHours % 24;
-    final m = diff.inMinutes % 60;
-    if (d > 0) return '${d}d ${h}h ${m}m';
-    if (h > 0) return '${h}h ${m}m';
-    return '${m}m';
-  }
-
-  DateTime? _nextAirDate() {
-    final day = broadcastDay;
-    final time = broadcastTime;
-    if (day == null || time == null) return null;
-    final weekday = _weekday(day);
-    final parts = time.split(':');
-    if (parts.length < 2) return null;
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null || weekday == null) return null;
-    final jstNow = DateTime.now().toUtc().add(const Duration(hours: 9));
-    var candidate = DateTime.utc(
-      jstNow.year,
-      jstNow.month,
-      jstNow.day,
-      hour,
-      minute,
-    );
-    var daysAhead = (weekday - candidate.weekday) % 7;
-    if (daysAhead == 0 && !candidate.isAfter(jstNow)) daysAhead = 7;
-    candidate = candidate.add(Duration(days: daysAhead));
-    return candidate.subtract(const Duration(hours: 9)).toLocal();
-  }
-
-  int? _weekday(String day) => switch (day.toLowerCase()) {
-    'monday' || 'mondays' => DateTime.monday,
-    'tuesday' || 'tuesdays' => DateTime.tuesday,
-    'wednesday' || 'wednesdays' => DateTime.wednesday,
-    'thursday' || 'thursdays' => DateTime.thursday,
-    'friday' || 'fridays' => DateTime.friday,
-    'saturday' || 'saturdays' => DateTime.saturday,
-    'sunday' || 'sundays' => DateTime.sunday,
-    _ => null,
-  };
 
   String? _prettyMediaType(String? t) => switch (t) {
     'tv' => 'TV',

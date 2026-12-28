@@ -2,6 +2,13 @@
 
 All notable changes to MALClient (Flutter rewrite) are documented here.
 
+## [1.3.6] - 2026-12-28
+- Fixed upcoming episode countdowns across Airing Schedule, Detail, and My List via a shared JST-aware `AiringCountdown` utility
+- Fixed `TickerMode.valuesOf(context)` being called inside `Timer.periodic` callbacks in `ScheduleScreen` and `MyListScreen` (now tracked in `didChangeDependencies()`), restoring live countdown updates
+- Fixed airing-day off-by-one episode estimates and premature finale hiding before the broadcast time, fixed My List showing the already-aired episode instead of the upcoming one, and enabled countdowns for `not_yet_aired` anime premieres on Detail
+- Fixed Airing Schedule showing `finished_airing` seasonal anime with blank `"Ep in ..."` labels (finished shows are now filtered out, and missing episode numbers fall back to `"Next ep in ..."`)
+- Updated Detail countdown chip to tick every second (showing live seconds under 1 hour) and added unit tests in `test/airing_countdown_test.dart` (21 / 21 tests passing)
+
 ## [1.3.5] - 2026-12-28
 - Offline List Cache: anime and manga lists are persisted atomically to local JSON (encoded/decoded off the UI isolate via `Isolate.run`), automatically served when offline with an "Offline — showing cached list" banner + Retry action, kept in sync on edits/deletes, and cleared on logout
 - Seasonal Archive & Season Picker: added `<` / `>` season steppers, a tappable "Select Season" bottom sheet (`1970`–next year, responsive grid), and a quick "Current" reset button on Discover's Seasonal tab with a 12-season in-memory cache

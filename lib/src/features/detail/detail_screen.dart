@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:malclient/src/core/providers.dart';
 import 'package:malclient/src/core/theme/app_theme.dart';
+import 'package:malclient/src/core/utils/airing_countdown.dart';
 import 'package:malclient/src/data/models/media.dart';
 import 'package:malclient/src/features/detail/title_detail.dart';
 import 'package:malclient/src/features/mylist/mylist_screen.dart';
@@ -250,8 +251,13 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
                         onMoreTap: () => _showMoreSheet(context, d, _isAnime),
                       ),
                       if (_isAnime &&
-                          d.status == 'currently_airing' &&
-                          d.broadcastDay != null)
+                          ((d.status == 'currently_airing' &&
+                                  (d.broadcastDay != null ||
+                                      (d.airedFrom != null &&
+                                          d.airedFrom!.length >= 10))) ||
+                              (d.status == 'not_yet_aired' &&
+                                  d.airedFrom != null &&
+                                  d.airedFrom!.length >= 10)))
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                           child: _CountdownChip(detail: d),
@@ -854,8 +860,11 @@ class _CountdownChipState extends State<_CountdownChip> {
   @override
   void initState() {
     super.initState();
-    // Tick every minute to keep the countdown fresh.
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+    // Tick every second so the countdown updates live on minute boundaries
+    // and shows live seconds when under an hour remains.
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -904,24 +913,30 @@ class _CountdownChipState extends State<_CountdownChip> {
 
   /// "Ep 2 aired • Ep 3 Fri 22:00 • in 3d 1h 14m"
   String _buildLabel(TitleDetail d) {
-    final aired = _latestAiredEpisode(d);
-    int? next;
-    if (aired != null) {
-      next = aired + 1;
-      final total = d.numEpisodes;
-      // A total of 0 means "unknown" (still airing) — don't clamp to it.
-      if (total != null && total > 0 && next > total) {
-        next = null; // finale already aired
-      }
+    final now = DateTime.now();
+    final est = AiringCountdown.estimate(
+      broadcastDay: d.broadcastDay,
+      broadcastTime: d.broadcastTime,
+      airedFrom: d.airedFrom,
+      totalEpisodes: d.numEpisodes,
+      now: now,
+    );
+
+    if (est.finaleAired && est.airedEpisodes != null) {
+      return 'Ep ${est.airedEpisodes} aired';
     }
 
-    if (aired != null && next == null) {
-      return 'Ep $aired aired';
-    }
+    final aired = est.airedEpisodes;
+    final next = est.nextEpisode;
+    final nextAir = est.nextAirDate;
+    final remaining = est.remainingFrom(now);
+    final airTime =
+        nextAir != null ? AiringCountdown.formatShortAirTime(nextAir) : null;
 
-    final airTime = _shortAirLabel(d); // "Fri 22:00", local time
     String epPart;
-    if (aired != null && next != null) {
+    if (aired == 0 && next == 1) {
+      epPart = 'Premieres';
+    } else if (aired != null && aired > 0 && next != null) {
       epPart = 'Ep $aired aired • Ep $next';
     } else if (next != null) {
       epPart = 'Ep $next';
@@ -937,103 +952,15 @@ class _CountdownChipState extends State<_CountdownChip> {
     } else if (airTime != null) {
       parts.add('Airs $airTime');
     } else {
-      parts.add('Currently airing');
+      parts.add(d.status == 'not_yet_aired' ? 'Upcoming' : 'Currently airing');
     }
-    final countdown = _countdown(d);
-    if (countdown != null) parts.add(countdown);
+    if (remaining != null) {
+      parts.add(
+        'in ${AiringCountdown.formatDuration(remaining, includeSeconds: true)}',
+      );
+    }
     return parts.join(' • ');
   }
-
-  /// "Fri 22:00" in the phone's local timezone (broadcast is JST).
-  String? _shortAirLabel(TitleDetail d) {
-    final next = _nextAirDate(d);
-    if (next == null) return null;
-    final day = switch (next.weekday) {
-      DateTime.monday => 'Mon',
-      DateTime.tuesday => 'Tue',
-      DateTime.wednesday => 'Wed',
-      DateTime.thursday => 'Thu',
-      DateTime.friday => 'Fri',
-      DateTime.saturday => 'Sat',
-      DateTime.sunday => 'Sun',
-      _ => '',
-    };
-    final time =
-        '${next.hour.toString().padLeft(2, '0')}:${next.minute.toString().padLeft(2, '0')}';
-    return '$day $time';
-  }
-
-  /// Estimates the latest aired episode from start date + weekly broadcast.
-  int? _latestAiredEpisode(TitleDetail d) {
-    final start = d.airedFrom;
-    if (start == null || start.length < 10) return null;
-    try {
-      final startDate = DateTime.parse(start.substring(0, 10));
-      final now = DateTime.now();
-      if (now.isBefore(startDate)) return null;
-      final weeks = now.difference(startDate).inDays ~/ 7;
-      var ep = weeks + 1;
-      final total = d.numEpisodes;
-      // A total of 0 means "unknown" (still airing) — don't clamp to it.
-      if (total != null && total > 0 && ep > total) ep = total;
-      return ep > 0 ? ep : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// "in 2d 4h 12m" until the next episode (broadcast is JST).
-  String? _countdown(TitleDetail d) {
-    final next = _nextAirDate(d);
-    if (next == null) return null;
-    final diff = next.difference(DateTime.now());
-    if (diff.isNegative) return null;
-    final days = diff.inDays;
-    final hours = diff.inHours % 24;
-    final mins = diff.inMinutes % 60;
-    if (days > 0) return 'in ${days}d ${hours}h ${mins}m';
-    if (hours > 0) return 'in ${hours}h ${mins}m';
-    return 'in ${mins}m';
-  }
-
-  /// Next broadcast datetime in local time. Broadcast times are JST (UTC+9).
-  DateTime? _nextAirDate(TitleDetail d) {
-    final day = d.broadcastDay;
-    final time = d.broadcastTime;
-    if (day == null || time == null) return null;
-    final weekday = _weekday(day);
-    final parts = time.split(':');
-    if (parts.length < 2) return null;
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null || weekday == null) return null;
-
-    // Work in JST, then convert to local.
-    final jstNow = DateTime.now().toUtc().add(const Duration(hours: 9));
-    var candidate = DateTime.utc(
-      jstNow.year,
-      jstNow.month,
-      jstNow.day,
-      hour,
-      minute,
-    );
-    var daysAhead = (weekday - candidate.weekday) % 7;
-    if (daysAhead == 0 && !candidate.isAfter(jstNow)) daysAhead = 7;
-    candidate = candidate.add(Duration(days: daysAhead));
-    // JST -> UTC -> local.
-    return candidate.subtract(const Duration(hours: 9)).toLocal();
-  }
-
-  int? _weekday(String day) => switch (day.toLowerCase()) {
-    'monday' || 'mondays' => DateTime.monday,
-    'tuesday' || 'tuesdays' => DateTime.tuesday,
-    'wednesday' || 'wednesdays' => DateTime.wednesday,
-    'thursday' || 'thursdays' => DateTime.thursday,
-    'friday' || 'fridays' => DateTime.friday,
-    'saturday' || 'saturdays' => DateTime.saturday,
-    'sunday' || 'sundays' => DateTime.sunday,
-    _ => null,
-  };
 }
 
 class _SynopsisTab extends StatelessWidget {

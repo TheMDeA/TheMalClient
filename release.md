@@ -1,6 +1,5 @@
-# MyAL v1.3.5
-- Offline List Cache: anime and manga lists now cache locally for offline viewing with an offline banner + Retry button, stay in sync after edits/deletes, and clear automatically on logout
-- Seasonal Archive & Season Picker: browse any past or upcoming season (`1970`–next year) from Discover's Seasonal tab with `<` / `>` steppers, a Season Picker bottom sheet, and an in-memory archive cache
-- Performance: lazy `SliverGrid` works on Character/Staff pages, lazy `PosterCard` grids on Discover, off-main-thread cache JSON (`Isolate.run`), visibility-gated countdown timers, in-memory OAuth token cache, O(1) History rows, shared loading skeleton pulse, bounded avatar decoding, and kind-scoped list refresh
-- Reliability & Bug Fixes: transient network/5xx token refresh errors no longer log you out or wipe cached lists, serialized rapid `+1` progress taps, fixed DST broadcast time shifts, restored Manga publish dates, supported Jikan v4 score charts, and fixed Detail back/search navigation
-- UI/UX Polish: direct numeric episode/chapter input, editable Manga Volumes, date Clear buttons, and inline error banners in Edit Entry; larger touch targets & accessibility labels; hidden empty Manga Rating card; instant search submit + Retry on Discover
+# MyAL v1.3.6
+- Fixed upcoming episode countdowns across Airing Schedule, Detail, and My List with a shared JST-aware countdown engine
+- Fixed countdown timers failing to update on Schedule and My List, and switched Detail countdowns to tick live every second (showing seconds when under 1 hour)
+- Fixed Airing Schedule showing already-finished seasonal shows with blank `"Ep in ..."` labels (finished shows are now filtered out, and unknown episode numbers display `"Next ep in ..."`)
+- Fixed airing-day off-by-one episode numbers (including finale day before broadcast time), fixed My List showing the previous episode next to the countdown, and enabled premiere countdowns for upcoming (`not_yet_aired`) anime on Detail

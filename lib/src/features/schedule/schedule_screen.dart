@@ -4,19 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:malclient/src/core/providers.dart';
+import 'package:malclient/src/core/utils/airing_countdown.dart';
 import 'package:malclient/src/data/models/media.dart';
 import 'package:malclient/src/widgets/poster_card.dart';
 import 'package:malclient/src/widgets/section_widgets.dart';
 
-const _weekdays = [
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-];
+const _weekdays = AiringCountdown.weekdays;
 
 String _shortDay(String day) => switch (day) {
       'monday' => 'Mon',
@@ -40,15 +33,22 @@ class ScheduleScreen extends ConsumerStatefulWidget {
 class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   late String _day;
   Timer? _ticker;
+  bool _tickersEnabled = true;
 
   @override
   void initState() {
     super.initState();
     _day = _weekdays[DateTime.now().weekday - 1];
     // Keep the "Ep X in ..." countdowns fresh without refetching.
-    _ticker = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted && TickerMode.valuesOf(context).enabled) setState(() {});
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _tickersEnabled) setState(() {});
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickersEnabled = TickerMode.valuesOf(context).enabled;
   }
 
   @override
@@ -118,7 +118,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
               child: seasonal.when(
                 data: (items) {
                   final dayItems = items
-                      .where((a) => _localBroadcastDay(a) == _day)
+                      .where((a) =>
+                          a.status != 'finished_airing' &&
+                          _localBroadcastDay(a) == _day)
                       .toList();
                   return RefreshIndicator(
                     onRefresh: () async {
@@ -167,27 +169,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     );
   }
 
-  /// Converts an anime's JST (UTC+9) broadcast day & time to the corresponding
-  /// local weekday string (`monday`..`sunday`) so shows appear on the day tab
-  /// matching their local countdown.
-  String? _localBroadcastDay(AnimeSummary a) {
-    final day = a.broadcastDay;
-    if (day == null) return null;
-    final targetWeekday = _weekdays.indexOf(day) + 1;
-    if (targetWeekday < 1) return day;
-    final time = a.broadcastTime;
-    if (time == null || time.isEmpty) return day;
-    final parts = time.split(':');
-    final h = int.tryParse(parts[0]);
-    final m = parts.length > 1 ? int.tryParse(parts[1]) : 0;
-    if (h == null || m == null) return day;
-    final nowJst = DateTime.now().toUtc().add(const Duration(hours: 9));
-    final dayDelta = (targetWeekday - nowJst.weekday) % 7;
-    final jstAsUtc =
-        DateTime.utc(nowJst.year, nowJst.month, nowJst.day + dayDelta, h, m);
-    final local = jstAsUtc.subtract(const Duration(hours: 9)).toLocal();
-    return _weekdays[local.weekday - 1];
-  }
+  String? _localBroadcastDay(AnimeSummary a) =>
+      AiringCountdown.localBroadcastDay(
+        broadcastDay: a.broadcastDay,
+        broadcastTime: a.broadcastTime,
+      );
 }
 
 class _ScheduleCard extends StatelessWidget {
@@ -195,69 +181,18 @@ class _ScheduleCard extends StatelessWidget {
 
   const _ScheduleCard({required this.anime});
 
-  /// Time until the next episode. Broadcast times are JST (UTC+9);
-  /// converted to the phone's local timezone. Null when missing.
-  Duration? _countdown() {
-    if (anime.broadcastDay == null) return null;
-    final targetWeekday = _weekdays.indexOf(anime.broadcastDay!) + 1; // Mon=1
-    if (targetWeekday < 1) return null;
-    final parts = (anime.broadcastTime ?? '00:00').split(':');
-    final h = int.tryParse(parts[0]) ?? 0;
-    final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-
-    // Work in JST, then convert to local.
-    final jstNow = DateTime.now().toUtc().add(const Duration(hours: 9));
-    var day = DateTime.utc(jstNow.year, jstNow.month, jstNow.day);
-    final delta = (targetWeekday - jstNow.weekday) % 7;
-    day = day.add(Duration(days: delta));
-    var airingJst = DateTime.utc(day.year, day.month, day.day, h, m);
-    if (!airingJst.isAfter(jstNow)) {
-      airingJst = airingJst.add(const Duration(days: 7));
-    }
-    final airing = airingJst.subtract(const Duration(hours: 9)).toLocal();
-    return airing.difference(DateTime.now());
-  }
-
-  /// Next episode number, estimated from start date + weekly broadcast.
-  /// Null when the start date is unknown or the finale already aired.
-  int? _nextEpisode() {
-    final start = anime.airedFrom;
-    if (start == null || start.length < 10) return null;
-    try {
-      final d = DateTime.parse(start.substring(0, 10));
-      final parts = (anime.broadcastTime ?? '00:00').split(':');
-      final h = int.tryParse(parts[0]) ?? 0;
-      final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-      final premiereUtc = DateTime.utc(d.year, d.month, d.day, h, m)
-          .subtract(const Duration(hours: 9));
-      final nowUtc = DateTime.now().toUtc();
-      // Before premiere airs, next episode is 1; otherwise aired = elapsed weeks + 1.
-      final next = nowUtc.isBefore(premiereUtc)
-          ? 1
-          : nowUtc.difference(premiereUtc).inDays ~/ 7 + 2;
-      final total = anime.numEpisodes;
-      if (total != null && total > 0 && next > total) return null;
-      return next > 0 ? next : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static String _fmt(Duration d) {
-    final days = d.inDays;
-    final hours = d.inHours % 24;
-    final mins = d.inMinutes % 60;
-    if (days > 0) return '${days}d ${hours}h ${mins}m';
-    if (hours > 0) return '${hours}h ${mins}m';
-    return '${mins}m';
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final countdown = _countdown();
-    final nextEp = _nextEpisode();
+    final est = AiringCountdown.estimate(
+      broadcastDay: anime.broadcastDay,
+      broadcastTime: anime.broadcastTime,
+      airedFrom: anime.airedFrom,
+      totalEpisodes: anime.numEpisodes,
+    );
+    final countdown = est.remainingFrom(DateTime.now());
+    final nextEp = est.nextEpisode;
 
     return Card.filled(
       child: InkWell(
@@ -305,9 +240,11 @@ class _ScheduleCard extends StatelessWidget {
                           child: Text(
                             countdown != null
                                 ? (nextEp != null
-                                    ? 'Ep $nextEp in ${_fmt(countdown)}'
-                                    : 'Ep in ${_fmt(countdown)}')
-                                : (anime.broadcastTime ?? 'Time TBA'),
+                                    ? 'Ep $nextEp in ${AiringCountdown.formatDuration(countdown)}'
+                                    : 'Next ep in ${AiringCountdown.formatDuration(countdown)}')
+                                : (est.finaleAired && est.airedEpisodes != null
+                                    ? 'Ep ${est.airedEpisodes} aired'
+                                    : (anime.broadcastTime ?? 'Time TBA')),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.labelMedium?.copyWith(
