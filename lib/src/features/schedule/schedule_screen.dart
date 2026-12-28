@@ -299,18 +299,22 @@ class _ScheduleCard extends StatelessWidget {
                         Icon(Icons.schedule,
                             size: 14, color: scheme.primary),
                         const SizedBox(width: 4),
-                        Text(
-                          countdown != null
-                              ? (nextEp != null
-                                  ? 'Ep $nextEp in ${_fmt(countdown)}'
-                                  : 'Ep in ${_fmt(countdown)}')
-                              : (anime.broadcastTime ?? 'Time TBA'),
-                          style: textTheme.labelMedium?.copyWith(
-                            color: scheme.primary,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            countdown != null
+                                ? (nextEp != null
+                                    ? 'Ep $nextEp in ${_fmt(countdown)}'
+                                    : 'Ep in ${_fmt(countdown)}')
+                                : (anime.broadcastTime ?? 'Time TBA'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         ScoreBadge(
                           mean: anime.mean,
                           members: anime.numListUsers,

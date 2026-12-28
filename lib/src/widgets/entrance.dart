@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 /// Fade + slide-up entrance animation, staggered by [index].
@@ -25,14 +27,16 @@ class Entrance extends StatefulWidget {
 class _EntranceState extends State<Entrance>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  late final CurvedAnimation _curve;
   late final Animation<double> _opacity;
   late final Animation<Offset> _offset;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: widget.duration);
-    final curve = CurvedAnimation(
+    _curve = CurvedAnimation(
       parent: _controller,
       curve: Curves.easeOutCubic,
     );
@@ -40,15 +44,21 @@ class _EntranceState extends State<Entrance>
     _offset = Tween<Offset>(
       begin: Offset(0, widget.slideDistance),
       end: Offset.zero,
-    ).animate(curve);
-    final delay = Duration(milliseconds: (widget.index * 40).clamp(0, 400));
-    Future.delayed(delay, () {
-      if (mounted) _controller.forward();
-    });
+    ).animate(_curve);
+    final delayMs = widget.index < 6 ? widget.index * 35 : 0;
+    if (delayMs == 0) {
+      _controller.forward();
+    } else {
+      _timer = Timer(Duration(milliseconds: delayMs), () {
+        if (mounted) _controller.forward();
+      });
+    }
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
+    _curve.dispose();
     _controller.dispose();
     super.dispose();
   }

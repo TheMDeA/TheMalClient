@@ -305,11 +305,13 @@ Future<void> _downloadResumable(
     final sink =
         part.openWrite(mode: resumed ? FileMode.append : FileMode.write);
     try {
-      await for (final chunk in streamed.stream) {
+      await for (final chunk in streamed.stream.timeout(
+        const Duration(seconds: 30),
+      )) {
         received += chunk.length;
         sink.add(chunk);
-        report();
       }
+      report();
     } finally {
       reporter.cancel();
       await sink.close();

@@ -177,6 +177,38 @@ class ListFilterState {
       compactRows: (json['compactRows'] as bool?) ?? false,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ListFilterState &&
+          sortBy == other.sortBy &&
+          sortDesc == other.sortDesc &&
+          compactRows == other.compactRows &&
+          _setEq(animeTypes, other.animeTypes) &&
+          _setEq(animeStatuses, other.animeStatuses) &&
+          _setEq(ratings, other.ratings) &&
+          _setEq(genresInclude, other.genresInclude) &&
+          _setEq(genresExclude, other.genresExclude) &&
+          _setEq(mangaTypes, other.mangaTypes) &&
+          _setEq(mangaStatuses, other.mangaStatuses);
+
+  @override
+  int get hashCode => Object.hash(
+        sortBy,
+        sortDesc,
+        compactRows,
+        Object.hashAllUnordered(animeTypes),
+        Object.hashAllUnordered(animeStatuses),
+        Object.hashAllUnordered(ratings),
+        Object.hashAllUnordered(genresInclude),
+        Object.hashAllUnordered(genresExclude),
+        Object.hashAllUnordered(mangaTypes),
+        Object.hashAllUnordered(mangaStatuses),
+      );
+
+  static bool _setEq(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
 }
 
 final listFilterProvider =
@@ -199,6 +231,7 @@ class ListFilterNotifier extends Notifier<ListFilterState> {
   }
 
   Future<void> _save(ListFilterState s) async {
+    if (s == state) return;
     state = s;
     await ref
         .read(sharedPrefsProvider)

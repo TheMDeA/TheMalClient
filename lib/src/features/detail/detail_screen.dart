@@ -381,16 +381,17 @@ class _ParallaxHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
-      builder: (context, _) {
-        final offset =
-            controller.hasClients ? controller.offset : 0.0;
+      child: child,
+      builder: (context, cachedChild) {
+        final offset = controller.hasClients ? controller.offset : 0.0;
+        final opacity = (1 - offset / 320).clamp(0.0, 1.0);
         // Drift slower than the scroll (parallax) and fade out.
+        final content = opacity >= 0.99
+            ? cachedChild!
+            : Opacity(opacity: opacity, child: cachedChild);
         return Transform.translate(
           offset: Offset(0, offset * 0.35),
-          child: Opacity(
-            opacity: (1 - offset / 320).clamp(0.0, 1.0),
-            child: child,
-          ),
+          child: content,
         );
       },
     );
@@ -1024,7 +1025,7 @@ class _SynopsisTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
       children: [
         if (detail.genres.isNotEmpty)
           Wrap(
@@ -1111,51 +1112,53 @@ class _StatisticsSection extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                height: 120,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (int score = 10; score >= 1; score--)
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Text(
-                                '${(s.scorePercent[score] ?? 0).toStringAsFixed(0)}%',
-                                style: textTheme.labelSmall?.copyWith(
-                                  fontSize: 9,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Container(
-                                height:
-                                    60 *
-                                    (s.scorePercent[score] ?? 0) /
-                                    _maxScore(s.scorePercent),
-                                decoration: BoxDecoration(
-                                  color: scheme.primaryContainer,
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(3),
+              Builder(
+                builder: (_) {
+                  final maxPct = _maxScore(s.scorePercent);
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (int score = 10; score >= 1; score--)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '${(s.scorePercent[score] ?? 0).toStringAsFixed(0)}%',
+                                  maxLines: 1,
+                                  style: textTheme.labelSmall?.copyWith(
+                                    fontSize: 9,
+                                    color: scheme.onSurfaceVariant,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '$score',
-                                style: textTheme.labelSmall?.copyWith(
-                                  fontSize: 10,
+                                const SizedBox(height: 2),
+                                Container(
+                                  height: 60 *
+                                      (s.scorePercent[score] ?? 0) /
+                                      maxPct,
+                                  decoration: BoxDecoration(
+                                    color: scheme.primaryContainer,
+                                    borderRadius: const BorderRadius.vertical(
+                                      top: Radius.circular(3),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  '$score',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  );
+                },
               ),
             ],
           ],
@@ -1244,7 +1247,7 @@ class _CharactersTab extends ConsumerWidget {
           return const Center(child: Text('No characters found.'));
         }
         return GridView.builder(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 3,
             childAspectRatio: 0.62,
@@ -1388,7 +1391,7 @@ class _StaffTab extends ConsumerWidget {
           return const Center(child: Text('No staff found.'));
         }
         return ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (_, i) {
@@ -1469,7 +1472,7 @@ class _MediaTab extends ConsumerWidget {
           return const Center(child: Text('No pictures available.'));
         }
         return GridView.builder(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
             childAspectRatio: 0.7,
@@ -1973,25 +1976,39 @@ class _MoreInfoTab extends StatelessWidget {
           style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 16),
-        Row(
-          children: [
-            card('Media', _mediaType(d.mediaType) ?? '—'),
-            const SizedBox(width: 8),
-            if (isAnime) ...[
+        if (isAnime) ...[
+          Row(
+            children: [
+              card('Media', _mediaType(d.mediaType) ?? '—'),
+              const SizedBox(width: 8),
               card('Episodes', '${d.numEpisodes ?? '—'}'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              card('Status', _prettyStatus(d.status)),
               const SizedBox(width: 8),
-              card('Status', _prettyStatus(d.status), flex: 2),
+              card('Premiered', _premiered(d)),
+            ],
+          ),
+        ] else ...[
+          Row(
+            children: [
+              card('Media', _mediaType(d.mediaType) ?? '—'),
               const SizedBox(width: 8),
-              card('Premiered', _premiered(d), flex: 2),
-            ] else ...[
+              card('Status', _prettyStatus(d.status)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
               card('Chapters', '${d.numChapters ?? '—'}'),
               const SizedBox(width: 8),
               card('Volumes', '${d.numVolumes ?? '—'}'),
-              const SizedBox(width: 8),
-              card('Status', _prettyStatus(d.status), flex: 2),
             ],
-          ],
-        ),
+          ),
+        ],
         const SizedBox(height: 8),
         Row(
           children: [
@@ -2027,10 +2044,14 @@ class _MoreInfoTab extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (isAnime && d.studio != null)
+            if (isAnime && d.studio != null) ...[
               Expanded(child: chipSection('Studios', [d.studio!])),
-            if (!isAnime && d.authors.isNotEmpty)
+              const SizedBox(width: 12),
+            ],
+            if (!isAnime && d.authors.isNotEmpty) ...[
               Expanded(child: chipSection('Authors', d.authors)),
+              const SizedBox(width: 12),
+            ],
             Expanded(child: chipSection('Genres', d.genres)),
           ],
         ),

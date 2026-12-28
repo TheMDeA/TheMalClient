@@ -795,12 +795,12 @@ class _ListRow extends StatelessWidget {
                         ),
                         const Spacer(),
                         _StepButton(
-                          icon: Icons.add,
+                          icon: Icons.remove,
                           onTap: stepping
                               ? null
                               : () {
                                   HapticFeedback.lightImpact();
-                                  onStep(1);
+                                  onStep(-1);
                                 },
                         ),
                         IconButton(
@@ -810,12 +810,12 @@ class _ListRow extends StatelessWidget {
                           visualDensity: VisualDensity.compact,
                         ),
                         _StepButton(
-                          icon: Icons.remove,
+                          icon: Icons.add,
                           onTap: stepping
                               ? null
                               : () {
                                   HapticFeedback.lightImpact();
-                                  onStep(-1);
+                                  onStep(1);
                                 },
                         ),
                       ],
@@ -1548,11 +1548,15 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                                     Icons.calendar_today,
                                     size: 16,
                                   ),
-                                  label: Text(fmtDate(newStartDate)),
+                                  label: Text(
+                                    fmtDate(newStartDate),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1564,35 +1568,40 @@ class _EditEntrySheetState extends ConsumerState<_EditEntrySheet> {
                                     Icons.calendar_today,
                                     size: 16,
                                   ),
-                                  label: Text(fmtDate(newFinishDate)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                sectionTitle('Priority'),
-                                SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    children: [
-                                      for (var pr = 0; pr <= 2; pr++)
-                                        pill(
-                                          label: priorityLabels[pr],
-                                          selected: newPriority == pr,
-                                          onTap: () => setSheetState(
-                                            () => newPriority = pr,
-                                          ),
-                                        ),
-                                    ],
+                                  label: Text(
+                                    fmtDate(newFinishDate),
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            sectionTitle('Priority'),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  for (var pr = 0; pr <= 2; pr++)
+                                    pill(
+                                      label: priorityLabels[pr],
+                                      selected: newPriority == pr,
+                                      onTap: () => setSheetState(
+                                        () => newPriority = pr,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 8),
                     ],

@@ -462,12 +462,13 @@ class _SearchFilters {
       final id = malGenreIds[g];
       if (id != null) ids.add(id);
     }
+    ids.sort();
     return ids.isEmpty ? null : ids.join(',');
   }
 }
 
 final _animeSearchProvider =
-    FutureProvider.family<
+    FutureProvider.autoDispose.family<
       List<AnimeSummary>,
       ({String q, String? type, String? status, String? rating, String? genres})
     >((ref, p) {
@@ -483,7 +484,7 @@ final _animeSearchProvider =
     });
 
 final _mangaSearchProvider =
-    FutureProvider.family<
+    FutureProvider.autoDispose.family<
       List<MangaSummary>,
       ({String q, String? type, String? status, String? genres})
     >((ref, p) {

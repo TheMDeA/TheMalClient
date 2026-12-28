@@ -120,82 +120,91 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _loginBody(ColorScheme scheme, TextTheme textTheme) {
-    return Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              Center(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
-                  child: Image.asset(
-                    'assets/logo/app_logo.webp',
-                    width: 96,
-                    height: 96,
-                    fit: BoxFit.cover,
-                    // Fallback to the "M" tile until the logo asset is uploaded.
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'M',
-                        style: TextStyle(
-                          fontSize: 52,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onPrimaryContainer,
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: IntrinsicHeight(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Spacer(),
+                  Center(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Image.asset(
+                        'assets/logo/app_logo.webp',
+                        width: 96,
+                        height: 96,
+                        fit: BoxFit.cover,
+                        // Fallback to the "M" tile until the logo asset is uploaded.
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          width: 96,
+                          height: 96,
+                          decoration: BoxDecoration(
+                            color: scheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'M',
+                            style: TextStyle(
+                              fontSize: 52,
+                              fontWeight: FontWeight.bold,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'MyAL',
+                    style: textTheme.displaySmall
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Your anime and manga, beautifully tracked.',
+                    style: textTheme.bodyLarge
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const Spacer(),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _login,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.login),
+                    label: const Text('Log in with MyAnimeList'),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _demo,
+                    child: const Text('Continue in demo mode'),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    hasRealClientId
+                        ? 'Secure OAuth2 sign-in via myanimelist.net'
+                        : 'Demo mode: no Client ID configured yet (see lib/src/core/config.dart)',
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 24),
+                ],
               ),
-              const SizedBox(height: 24),
-              Text(
-                'MyAL',
-                style: textTheme.displaySmall
-                    ?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Your anime and manga, beautifully tracked.',
-                style: textTheme.bodyLarge
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              const Spacer(),
-              FilledButton.icon(
-                onPressed: _busy ? null : _login,
-                icon: _busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.login),
-                label: const Text('Log in with MyAnimeList'),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _demo,
-                child: const Text('Continue in demo mode'),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                hasRealClientId
-                    ? 'Secure OAuth2 sign-in via myanimelist.net'
-                    : 'Demo mode: no Client ID configured yet (see lib/src/core/config.dart)',
-                textAlign: TextAlign.center,
-                style: textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
-        );
+        ),
+      ),
+    );
   }
 }

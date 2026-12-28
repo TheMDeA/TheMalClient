@@ -16,7 +16,11 @@ class SetupScreen extends ConsumerWidget {
     if (fresh) {
       context.go('/welcome');
     } else if (context.mounted) {
-      context.pop();
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/home');
+      }
     }
   }
 
@@ -26,22 +30,29 @@ class SetupScreen extends ConsumerWidget {
       await ref.read(authControllerProvider.notifier).dismissWelcome();
       if (context.mounted) context.go('/home');
     } else if (context.mounted) {
-      context.pop();
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/home');
+      }
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
+    final fresh = ref.watch(authControllerProvider).value?.freshLogin ?? false;
 
     return Scaffold(
+      appBar: fresh ? null : AppBar(title: const Text('Appearance')),
       body: SafeArea(
         child: Column(
           children: [
             Expanded(
               child: ListView(
-                  padding: const EdgeInsets.all(24),
-                  children: [
+                padding: const EdgeInsets.all(24),
+                children: [
+                  if (fresh) ...[
                     Text(
                       'Select a Theme',
                       style: textTheme.headlineMedium
@@ -49,38 +60,47 @@ class SetupScreen extends ConsumerWidget {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 28),
-                    _SectionLabel(
-                      label: 'Pick a color',
-                      tooltip: 'Accent color used for buttons and highlights.',
-                    ),
-                    const SizedBox(height: 12),
-                    const _DynamicAccentSection(),
-                    const SizedBox(height: 28),
-                    const _FontTile(),
-                    const SizedBox(height: 16),
                   ],
-                ),
+                  _SectionLabel(
+                    label: 'Pick a color',
+                    tooltip: 'Accent color used for buttons and highlights.',
+                  ),
+                  const SizedBox(height: 12),
+                  const _DynamicAccentSection(),
+                  const SizedBox(height: 28),
+                  const _FontTile(),
+                  const SizedBox(height: 16),
+                ],
               ),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                      onPressed: () => _previous(context, ref),
-                      child: const Text('Previous'),
+            ),
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              child: fresh
+                  ? Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton(
+                          onPressed: () => _previous(context, ref),
+                          child: const Text('Previous'),
+                        ),
+                        TextButton(
+                          onPressed: () => _next(context, ref),
+                          child: const Text('Next'),
+                        ),
+                      ],
+                    )
+                  : SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () => _next(context, ref),
+                        child: const Text('Done'),
+                      ),
                     ),
-                    TextButton(
-                      onPressed: () => _next(context, ref),
-                      child: const Text('Next'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
+      ),
     );
   }
 }

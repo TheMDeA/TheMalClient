@@ -44,8 +44,9 @@ class PosterRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textHeight = MediaQuery.textScalerOf(context).scale(42);
     return SizedBox(
-      height: 250,
+      height: 208 + textHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -2,6 +2,15 @@
 
 All notable changes to MALClient (Flutter rewrite) are documented here.
 
+## [1.3.3] - 2026-12-28
+- News articles on Home now open in the in-app browser (Chrome Custom Tabs), and added `CustomTabsService` + `https` `<queries>` in `AndroidManifest.xml` for reliable in-app browsing on Android 11+
+- Performance: shared a single pulsing `AnimationController` across `Skeleton` placeholders using `BoxDecoration.color` instead of `Opacity` layers, and disposed `CurvedAnimation`s cleanly
+- Performance: added device-pixel-ratio `memCacheWidth`/`memCacheHeight` to `PosterImage`, converted all 15 detail/character/staff/search `.family` providers to `autoDispose`, sorted search genre cache keys, and eliminated scroll lag on `Entrance` animations
+- Performance: optimized `_ParallaxHeader` (`child` reuse, skip `Opacity` when opaque), hoisted `_maxScore` in `_StatisticsSection`, parsed `alternative_titles` once per item, added `ListFilterState` value equality, added a 30s inactivity timeout + throttled progress updates for APK downloads, and enabled Android release R8 minification & resource shrinking
+- UI/UX: fixed layout overflows on `_MoreInfoTab` (2-column rows), `_StatisticsSection`, `showEditEntrySheet` (Dates & Priority), `PosterCard` badges (Score bottom-left, Rank top-right), `PosterRail` (font-scale aware), `_ScheduleCard`, and `LoginScreen` (scrollable + demo button busy guard)
+- UI/UX: reserved bottom FAB padding across all 7 `DetailScreen` tabs, unified My List stepper order (`[-]` left, `[+]` right), improved `SetupScreen` when opened from Settings (AppBar + Done button + `canPop()` guard), and enabled tap-triggered info tooltips in the filter sheet
+- Maintenance & Testing: removed unused `crypto` dependency and added unit/widget tests for `DiscoverScreen`, `ListFilterState`, and media models
+
 ## [1.3.2] - 2026-12-28
 - Reliability: opening the app offline no longer logs you out or wipes stored OAuth tokens (only explicit 401/403 auth failures trigger logout)
 - Fixed Tenrai repository returning fake demo reviews/news on network errors in production, deduplicated news by URL, and batched news fetches to avoid rate-limit bursts

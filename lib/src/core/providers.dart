@@ -469,48 +469,50 @@ final newsProvider = FutureProvider<List<NewsItem>>((ref) {
 
 /// Characters for an anime (Jikan).
 final animeCharactersProvider =
-    FutureProvider.family<List<AnimeCharacter>, int>((ref, id) {
+    FutureProvider.autoDispose.family<List<AnimeCharacter>, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).animeCharacters(id);
 });
 
 /// Staff for an anime (Jikan).
 final animeStaffProvider =
-    FutureProvider.family<List<AnimeStaff>, int>((ref, id) {
+    FutureProvider.autoDispose.family<List<AnimeStaff>, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).animeStaff(id);
 });
 
 /// Aggregate statistics for an anime (Jikan).
 final animeStatisticsProvider =
-    FutureProvider.family<AnimeStatistics?, int>((ref, id) {
+    FutureProvider.autoDispose.family<AnimeStatistics?, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).animeStatistics(id);
 });
 
 /// Aggregate statistics for a manga (Jikan).
 final mangaStatisticsProvider =
-    FutureProvider.family<AnimeStatistics?, int>((ref, id) {
+    FutureProvider.autoDispose.family<AnimeStatistics?, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).mangaStatistics(id);
 });
 
 /// Reviews for a manga (Tenrai).
 final mangaReviewsProvider =
-    FutureProvider.family<List<Review>, int>((ref, id) {
+    FutureProvider.autoDispose.family<List<Review>, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).mangaReviews(id);
 });
 
 /// Anime/manga detail by MAL id (manga reuses the anime layout).
 /// Carries `my_list_status`, so the detail pill reads from here.
-final animeDetailProvider = FutureProvider.family<AnimeDetail, int>((ref, id) {
+final animeDetailProvider =
+    FutureProvider.autoDispose.family<AnimeDetail, int>((ref, id) {
   return ref.watch(mediaRepositoryProvider).animeDetail(id);
 });
 
 /// Manga detail by MAL id. Carries `my_list_status` for the detail pill.
-final mangaDetailProvider = FutureProvider.family<MangaDetail, int>((ref, id) {
+final mangaDetailProvider =
+    FutureProvider.autoDispose.family<MangaDetail, int>((ref, id) {
   return ref.watch(mediaRepositoryProvider).mangaDetail(id);
 });
 
 /// Normalized title detail for the detail page, from either endpoint.
 final titleDetailProvider =
-    FutureProvider.family<TitleDetail, ({int id, ListKind kind})>((
+    FutureProvider.autoDispose.family<TitleDetail, ({int id, ListKind kind})>((
       ref,
       args,
     ) async {
@@ -526,13 +528,14 @@ final titleDetailProvider =
 
 /// Characters for a manga (Jikan).
 final mangaCharactersProvider =
-    FutureProvider.family<List<AnimeCharacter>, int>((ref, id) {
+    FutureProvider.autoDispose.family<List<AnimeCharacter>, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).mangaCharacters(id);
 });
 
 /// Pictures for an anime or manga (Tenrai).
 final animePicturesProvider =
-    FutureProvider.family<List<String>, ({int id, bool isAnime})>((ref, args) {
+    FutureProvider.autoDispose.family<List<String>, ({int id, bool isAnime})>(
+        (ref, args) {
   return ref.watch(tenraiRepositoryProvider).pictures(
         args.id,
         isAnime: args.isAnime,
@@ -541,23 +544,25 @@ final animePicturesProvider =
 
 /// Full character details (Tenrai).
 final characterDetailProvider =
-    FutureProvider.family<CharacterDetail?, int>((ref, id) {
+    FutureProvider.autoDispose.family<CharacterDetail?, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).characterDetail(id);
 });
 
 /// Anime a character appears in (Tenrai).
 final characterAnimeProvider =
-    FutureProvider.family<List<CharacterAnime>, int>((ref, id) {
+    FutureProvider.autoDispose.family<List<CharacterAnime>, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).characterAnime(id);
 });
 
 /// Full staff/person details (Tenrai).
-final staffDetailProvider = FutureProvider.family<StaffDetail?, int>((ref, id) {
+final staffDetailProvider =
+    FutureProvider.autoDispose.family<StaffDetail?, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).staffDetail(id);
 });
 
 /// Anime a staff member worked on (Tenrai).
-final staffAnimeProvider = FutureProvider.family<List<StaffAnime>, int>((ref, id) {
+final staffAnimeProvider =
+    FutureProvider.autoDispose.family<List<StaffAnime>, int>((ref, id) {
   return ref.watch(tenraiRepositoryProvider).staffAnime(id);
 });
 

@@ -134,8 +134,9 @@ class AnimeSummary {
       studio = (studios.first as Map)['name'] as String?;
     }
     final season = node['start_season'];
+    final (synonyms, titleEn, titleJa) = _altTitles(node);
     return AnimeSummary(
-      id: (node['id'] as num).toInt(),
+      id: (node['id'] as num?)?.toInt() ?? 0,
       title: (node['title'] ?? '') as String,
       imageUrl: _pic(node),
       mean: (node['mean'] as num?)?.toDouble(),
@@ -159,9 +160,9 @@ class AnimeSummary {
       airedTo: _str(node, 'end_date'),
       avgEpisodeDuration:
           (node['average_episode_duration'] as num?)?.toInt(),
-      synonyms: _altTitles(node).$1,
-      titleEn: _altTitles(node).$2,
-      titleJa: _altTitles(node).$3,
+      synonyms: synonyms,
+      titleEn: titleEn,
+      titleJa: titleJa,
     );
   }
 

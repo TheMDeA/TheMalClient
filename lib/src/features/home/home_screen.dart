@@ -224,7 +224,7 @@ class _NewsCard extends StatelessWidget {
     }
     try {
       final launched =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+          await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
       if (!launched && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not open article link.')),

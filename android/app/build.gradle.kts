@@ -36,6 +36,8 @@ android {
     val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
     val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
     val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+    val releaseKeyPassword =
+        System.getenv("ANDROID_KEY_PASSWORD") ?: releaseKeystorePassword
 
     signingConfigs {
         create("release") {
@@ -46,13 +48,15 @@ android {
                 storeFile = file(releaseKeystorePath)
                 storePassword = releaseKeystorePassword
                 keyAlias = releaseKeyAlias
-                keyPassword = releaseKeystorePassword
+                keyPassword = releaseKeyPassword
             }
         }
     }
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (releaseKeystorePath != null &&
                 releaseKeystorePassword != null &&
                 releaseKeyAlias != null

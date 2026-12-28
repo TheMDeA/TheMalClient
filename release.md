@@ -1,14 +1,6 @@
-# MyAL v1.3.2
-- Reliability: opening the app offline no longer logs you out or wipes stored OAuth tokens
-- Fixed Tenrai reviews/news falling back to demo data on network errors in production, deduplicated news, and batched news fetches
-- Android security & stability: disabled `android:allowBackup` to prevent Keystore crashes after reinstall, narrowed `FileProvider` to `cache/updates/`, and hardened APK path validation
-- Fixed Detail screen: finale countdown no longer shows a next air time, Related tab now shows both Related and Recommendations, Reviews support "Read more" + cached avatars + Retry, and `numScoringUsers` is preserved
-- Fixed Person Detail screen: removed duplicate Hero tags and made bio truncation emoji/surrogate-safe
-- Fixed My List: tab-scoped filter badge and Reset, missing values sort to the end, pull-to-refresh awaits completion and works on empty states, keyboard dismisses on scroll, manga badges show `CR`/`PTR`, and fixed editor labels
-- Fixed Airing Schedule off-by-one episode numbers on airing days and empty-state pull-to-refresh
-- Fixed Discover genre filtering on Top Manga and empty-state pull-to-refresh
-- Fixed History DST day-grouping bug, `"1 hour ago"` grammar, and pull-to-refresh
-- Fixed News pull-to-refresh and article link error handling
-- Fixed Profile & Welcome avatars, added logout confirmation + Retry on Profile, and made Welcome scrollable
-- Fixed About version flicker and UpdateSheet inline error display + mid-download dismissal guard
-- Fixed GoRouter disposal and rejected invalid `<= 0` deep-link IDs
+# MyAL v1.3.3
+- In-app browser for News: tapping news on Home or News now opens articles inside the in-app browser (Chrome Custom Tabs) with Android 11+ manifest support
+- Performance: shared single animation controller for loading skeletons (no `Opacity` layer overhead), sized poster image memory cache to display dimensions, switched detail/search family providers to `autoDispose`, removed scroll stagger lag on list entrances, added 30s APK stream timeout, and enabled Android R8 shrinking on release builds
+- UI/UX: fixed layout overflows on Detail More Info, Statistics, Edit Entry Dates & Priority, PosterCard badges, PosterRail under large font scales, Schedule cards, and Login screen in landscape
+- UI/UX: fixed FAB overlapping bottom items across all 7 Detail tabs, unified My List stepper order (`[-]` left, `[+]` right), added AppBar & Done button when opening Appearance from Settings, and enabled tap tooltips in the filter sheet
+- Maintenance: removed unused `crypto` dependency and expanded automated test coverage

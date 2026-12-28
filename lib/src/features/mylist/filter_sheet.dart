@@ -279,6 +279,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
             ),
             const SizedBox(width: 8),
             Tooltip(
+              triggerMode: TooltipTriggerMode.tap,
               message: 'Tap to select, tap again to deselect',
               child: Icon(
                 Icons.info_outline,
@@ -323,6 +324,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
             ),
             const SizedBox(width: 8),
             Tooltip(
+              triggerMode: TooltipTriggerMode.tap,
               message:
                   'Tap once to include, twice to exclude, again to clear',
               child: Icon(

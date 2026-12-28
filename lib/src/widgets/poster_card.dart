@@ -42,7 +42,7 @@ class PosterImage extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: Text(
-          title.isEmpty ? '?' : title[0].toUpperCase(),
+          title.isEmpty ? '?' : title.characters.first.toUpperCase(),
           style: TextStyle(
             fontSize: 40,
             fontWeight: FontWeight.bold,
@@ -54,6 +54,14 @@ class PosterImage extends StatelessWidget {
 
     if (url == null || url!.isEmpty) return _wrapHero(fallback);
 
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheW = (width != null && width!.isFinite)
+        ? (width! * dpr).round().clamp(64, 720)
+        : 360;
+    final cacheH = (height != null && height!.isFinite)
+        ? (height! * dpr).round().clamp(64, 1080)
+        : null;
+
     return _wrapHero(
       ClipRRect(
         borderRadius: borderRadius,
@@ -61,6 +69,8 @@ class PosterImage extends StatelessWidget {
           imageUrl: url!,
           width: width,
           height: height,
+          memCacheWidth: cacheW,
+          memCacheHeight: cacheH,
           fit: BoxFit.cover,
           placeholder: (_, _) => fallback,
           errorWidget: (_, _, _) => fallback,
@@ -165,48 +175,53 @@ class PosterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: width,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // AspectRatio instead of height = width * 1.42: the width can be
-            // double.infinity (grids), which made the height infinite and the
-            // poster render blank.
-            AspectRatio(
-              aspectRatio: 1 / 1.42,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: PosterImage(
-                      url: imageUrl,
-                      title: title,
-                      heroTag: heroTag,
+    return Semantics(
+      button: onTap != null,
+      label: title,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: width,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // AspectRatio instead of height = width * 1.42: the width can be
+              // double.infinity (grids), which made the height infinite and the
+              // poster render blank.
+              AspectRatio(
+                aspectRatio: 1 / 1.42,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: PosterImage(
+                        url: imageUrl,
+                        title: title,
+                        heroTag: heroTag,
+                      ),
                     ),
-                  ),
-                  Positioned(
-                    top: 6,
-                    left: 6,
-                    child: ScoreBadge(mean: mean, members: members),
-                  ),
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: RankBadge(rank: rank),
-                  ),
-                ],
+                    Positioned(
+                      bottom: 6,
+                      left: 6,
+                      child: ScoreBadge(mean: mean, members: members),
+                    ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: RankBadge(rank: rank),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
         ),
       ),
     );
